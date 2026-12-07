@@ -7,11 +7,13 @@ import { decryptPAT } from './crypto'
 import { getEmailSettings, saveEmailSettings, type EmailSettings } from './emailService'
 
 const DB_NAME = 'gitgreen'
-const DB_VERSION = 3
+const DB_VERSION = 4
 const STORE_LOGS = 'logs'
 const STORE_DOWNLOADS = 'downloads'
 /** 下载分片暂存（断点续传用，value 直接是 Blob） */
 const STORE_PARTS = 'parts'
+/** 项目动态通知（收藏 / Fork），本地持久化 */
+const STORE_NOTICES = 'notices'
 
 export interface OpLog {
   id: string
@@ -44,6 +46,43 @@ export interface DownloadRecord {
   accountId?: string
   /** 已下载字节数，续传时从这里接着拉 */
   loaded?: number
+  /** 下载来源：Action 产物 / Release 资产 / 仓库文件 */
+  source?: 'artifact' | 'release' | 'file' | 'other'
+  /** 所属仓库 full_name */
+  repo?: string
+  /** 文件/分支/标签等引用 */
+  ref?: string
+  /** Action 构建运行 id */
+  runId?: number
+  /** Action 构建运行序号（列表里的 #123） */
+  runNumber?: number
+  /** Action 工作流名称 / 运行标题 */
+  runTitle?: string
+  /** Action 产物名称 */
+  artifactName?: string
+  /** Release 标签 */
+  releaseTag?: string
+  /** 仓库文件路径 */
+  filePath?: string
+}
+
+/** 项目动态通知：有人收藏（Star）或 Fork 了我的仓库时记录一条 */
+export interface RepoNotice {
+  id: string
+  type: 'star' | 'fork'
+  /** 我的仓库 full_name */
+  repo: string
+  /** 触发者登录名；无法识别具体用户时为空（汇总通知） */
+  actor?: string
+  /** 触发者头像 */
+  avatar?: string
+  /** Fork 事件的目标仓库 full_name */
+  target?: string
+  /** 事件时间（毫秒） */
+  time: number
+  read: boolean
+  /** 归属账号 id（便于跳转/清理） */
+  accountId?: string
 }
 
 export interface BackupPayload {
@@ -55,8 +94,11 @@ export interface BackupPayload {
   mkWrapped?: string
   accounts?: any[]
   repoMeta?: Record<string, unknown>
+  /** 分支备注 / 创建时间本地记录 */
+  branchMeta?: Record<string, unknown>
   settings?: Record<string, unknown>
   downloads?: DownloadRecord[]
+  notices?: RepoNotice[]
   logs?: OpLog[]
   emailSettings?: EmailSettings
   lockConfig?: {
@@ -75,6 +117,8 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_DOWNLOADS)) db.createObjectStore(STORE_DOWNLOADS, { keyPath: 'id' })
       // v3：断点续传分片，key=下载记录id，value=Blob
       if (!db.objectStoreNames.contains(STORE_PARTS)) db.createObjectStore(STORE_PARTS)
+      // v4：项目动态通知（收藏 / Fork）
+      if (!db.objectStoreNames.contains(STORE_NOTICES)) db.createObjectStore(STORE_NOTICES, { keyPath: 'id' })
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -231,6 +275,84 @@ export async function removeDownload(id: string): Promise<void> {
   }
 }
 
+/* ---------------- 项目动态通知 ---------------- */
+
+const NOTICE_LIMIT = 200
+
+export async function saveNotice(notice: RepoNotice): Promise<void> {
+  try {
+    await idbPut(STORE_NOTICES, notice)
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function saveNotices(list: RepoNotice[]): Promise<void> {
+  if (!list.length) return
+  try {
+    const db = await openDb()
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NOTICES, 'readwrite')
+      const store = tx.objectStore(STORE_NOTICES)
+      for (const n of list) store.put(n)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function listNotices(): Promise<RepoNotice[]> {
+  try {
+    const all = await idbGetAll<RepoNotice>(STORE_NOTICES)
+    return all.sort((a, b) => b.time - a.time).slice(0, NOTICE_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+export async function markNoticeRead(id: string, read = true): Promise<void> {
+  try {
+    const rec = await idbGet<RepoNotice>(STORE_NOTICES, id)
+    if (!rec || rec.read === read) return
+    rec.read = read
+    await idbPut(STORE_NOTICES, rec)
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function markAllNoticesRead(): Promise<void> {
+  try {
+    const all = await idbGetAll<RepoNotice>(STORE_NOTICES)
+    const unread = all.filter(n => !n.read)
+    if (!unread.length) return
+    unread.forEach(n => (n.read = true))
+    await saveNotices(unread)
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function removeNotice(id: string): Promise<void> {
+  try {
+    const db = await openDb()
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NOTICES, 'readwrite')
+      tx.objectStore(STORE_NOTICES).delete(id)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function clearNotices(): Promise<void> {
+  await idbClear(STORE_NOTICES)
+}
+
 /* ---------------- 下载分片（断点续传） ---------------- */
 
 /** 暂存某次下载已拉到的字节，下次从该偏移继续 */
@@ -305,6 +427,7 @@ export async function createBackup(includeCredentials: boolean, pin?: string): P
     })
   }
   payload.repoMeta = JSON.parse(localStorage.getItem('gitgreen_repo_meta') || '{}')
+  payload.branchMeta = JSON.parse(localStorage.getItem('gitgreen_branch_meta') || '{}')
   payload.settings = JSON.parse(localStorage.getItem('gitgreen_settings') || '{}')
   if (includeCredentials) {
     payload.emailSettings = getEmailSettings()
@@ -321,6 +444,7 @@ export async function createBackup(includeCredentials: boolean, pin?: string): P
     }
   }
   payload.downloads = await listDownloads()
+  payload.notices = await listNotices()
   payload.logs = await queryLogs()
   return payload
 }
@@ -330,6 +454,7 @@ export interface RestoreResult {
   meta: number
   settings: number
   downloads: number
+  notices: number
   logs: number
   email: number
   lock: number
@@ -342,7 +467,7 @@ export async function restoreBackup(
   opts: { includeCredentials: boolean; overwriteLogs: boolean }
 ): Promise<RestoreResult> {
   if (payload.app !== 'GitGreen') throw new Error('不是有效的 GitGreen 备份文件')
-  const result: RestoreResult = { accounts: 0, meta: 0, settings: 0, downloads: 0, logs: 0, email: 0, lock: 0, successAccounts: [], failedAccounts: [] }
+  const result: RestoreResult = { accounts: 0, meta: 0, settings: 0, downloads: 0, notices: 0, logs: 0, email: 0, lock: 0, successAccounts: [], failedAccounts: [] }
 
   if (opts.includeCredentials && payload.salt && payload.mkWrapped) {
     await crypto.importKeyMaterial(payload.salt, payload.mkWrapped)
@@ -371,6 +496,11 @@ export async function restoreBackup(
   localStorage.setItem('gitgreen_repo_meta', JSON.stringify(meta))
   result.meta = Object.keys(payload.repoMeta || {}).length
 
+  if (payload.branchMeta && Object.keys(payload.branchMeta).length > 0) {
+    const branchMeta = { ...(JSON.parse(localStorage.getItem('gitgreen_branch_meta') || '{}')), ...payload.branchMeta }
+    localStorage.setItem('gitgreen_branch_meta', JSON.stringify(branchMeta))
+  }
+
   if (payload.settings && Object.keys(payload.settings).length > 0) {
     localStorage.setItem('gitgreen_settings', JSON.stringify(payload.settings))
     result.settings = 1
@@ -394,6 +524,11 @@ export async function restoreBackup(
     result.downloads++
   }
 
+  if (payload.notices?.length) {
+    await saveNotices(payload.notices)
+    result.notices = payload.notices.length
+  }
+
   if (opts.overwriteLogs) await clearLogs()
   for (const l of payload.logs || []) {
     await idbPut(STORE_LOGS, l)
@@ -407,7 +542,10 @@ export async function restoreBackup(
 /** 重置资源数据：清除仓库缓存、收藏分组、下载记录与日志，保留账号与设置 */
 export async function clearAllExceptAccounts(): Promise<void> {
   localStorage.removeItem('gitgreen_repo_meta')
+  localStorage.removeItem('gitgreen_branch_meta')
+  localStorage.removeItem('gitgreen_repo_watch')
   await clearDownloads()
+  await clearNotices()
   await clearLogs()
 }
 

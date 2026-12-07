@@ -41,16 +41,17 @@
 
 | 路由 | 页面 | 主要功能 |
 | --- | --- | --- |
-| `/dashboard` | 仪表盘 | 当前账号/仓库概览、数据统计（含**我的 Fork 数**，可点进 `/forks`）、快捷入口 |
+| `/dashboard` | 仪表盘 | 当前账号/仓库概览、数据统计（含**我的 Fork 数**，可点进 `/forks`）、快捷入口；顶栏**项目动态通知铃铛**（有人收藏 / Fork 我的仓库时提醒，桌面抽屉 / 移动弹层） |
 | `/account` | 账号管理 | 多账号常驻：添加（PAT 校验→本地加密）、编辑备注/标签/分组/SSH主机、更新 PAT、状态检测（正常/过期/失效）、删除、**导入/导出加密配置备份**、SSH 公钥管理 |
-| `/repo` | 仓库列表 | 按账号树展开仓库、置顶/收藏/自定义分组、跨账号全局搜索、**「搜GitHub」全站模糊搜索（相关度/Stars/更新时间排序 + 分页，结果不入列：「进入查看」仅以预览态打开功能页，点「加入外部」才写入外部列表，每条结果自带 Fork）**、新建/删除远程仓库、**Fork 按钮（选目标账号/改名/组织/仅默认分支）**、Fork 标签与「源自 xxx」、Forks 计数可点进入 Fork 管理 |
+| `/repo` | 仓库列表 | 按账号树展开仓库、置顶/收藏/自定义分组、跨账号全局搜索、**「只看我创建」过滤（隐藏从其它仓库 Fork/克隆过来的仓库）**、**「搜GitHub」全站模糊搜索（相关度/Stars/更新时间排序 + 分页，结果不入列：「进入查看」仅以预览态打开功能页，点「加入外部」才写入外部列表，每条结果自带 Fork）**、新建/删除远程仓库、**Fork 按钮（选目标账号/改名/组织/仅默认分支）**、Fork 标签与「源自 xxx」、Forks 计数可点进入 Fork 管理 |
 | `/repo-setting` | 仓库设置 | 基本信息、可见性、功能开关、协作者管理、**Fork 与上游卡片（派生关系、与上游差异检查、同步上游、与上游比较、向上游提 PR、Fork 到我的账号）** |
 | `/forks` | Fork 管理 | 当前仓库的 Fork 网络列表（排序：最新/最早/Star/Watch）、Fork 标签（我的/公开私有）、接入或进入、克隆（HTTPS/SSH + 二维码）、复制、删除自己账号下的 Fork（二次确认 + 写日志）、分页加载更多 |
-| `/branch` | 分支管理 | 分支增删改、分支差异对比（文件级 diff + 提交记录，**支持跨仓库比较：base/head 各自选仓库与分支，可比上游与任意 fork**）、分支保护规则 |
+| `/branch` | 分支管理 | 分支增删改、**创建时间与本地备注（桌面表格 / 移动卡片均可编辑，随备份迁移）**、分支差异对比（文件级 diff + 提交记录，**支持跨仓库比较：base/head 各自选仓库与分支，可比上游与任意 fork**）、分支保护规则 |
 | `/commits` | 提交历史 | 提交列表、改动文件 diff、检索 |
-| `/action` | Action 流水线 | workflows、运行记录（含分支列）、**执行进度（Job/步骤级：当前执行到哪一步、每步耗时、进度条，3 秒实时轮询；列表内联进度条与当前步骤）**、日志顶部实时显示当前步骤、手动触发（解析 workflow inputs）、取消/重跑/日志下载、仓库 Variables/Secrets 管理（RSA 公钥加密写入）、产物与 Check 状态 |
+| `/action` | Action 流水线 | workflows、运行记录（含分支列、**标题/描述过长时点击标题或「完整描述」查看全文/复制**）、**执行进度（Job/步骤级：当前执行到哪一步、每步耗时、进度条，3 秒实时轮询；列表内联进度条与当前步骤）**、日志顶部实时显示当前步骤、手动触发（解析 workflow inputs）、取消/重跑/日志下载、仓库 Variables/Secrets 管理（RSA 公钥加密写入）、产物与 Check 状态 |
 | `/release` | Release 管理 | 列表/新建/编辑/删除，带进度与**断点续传**的资产下载（中断后可一键继续） |
 | `/file` | 文件管理 | 在线浏览/编辑/新增/删除（Contents API 直提远程仓库）、**单文件下载（Android 原生流式 / Web·Windows blob 落盘，记录进「下载」页）**、图片预览、**PDF 在线预览（pdf.js 按页渲染，超大 PDF 也能预览）**、`.md` 源码/渲染双视图 |
+| `/download` | 我的下载 | 下载记录、进度/断点续传、打开/安装/分享；**来源与构建记录（Action 构建 #、工作流、产物名 / Release 标签 / 仓库分支与文件路径）** |
 | `/issue` | Issue 管理 | 列表（状态筛选、标签多选、最新关联提交列）、详情/评论、**Markdown 编辑器与渲染**、**仓库标签下拉管理（含 × 删除标签）** |
 | `/pull` | Pull Request | 列表（跨 Fork 时显示 `owner:branch`）、详情/评论（Markdown）、文件 diff、审核（RECOMMEND 自动寻找有写权限账号代审）、合并、关闭、**新建时可选「来源仓库」跨 fork 提 PR（深链 `/pull?headOwner=&headRepo=`）** |
 | `/log` | 操作日志 | 本地留痕、模块/级别过滤、导出、按保留天数自动清理 |
@@ -138,8 +139,8 @@
 
 ## 六、数据存储
 
-- `localStorage`（本地端加密不在此列）：`gitgreen_settings`（设置）、`gitgreen_repo_meta`（仓库收藏/置顶/分组）、`gitgreen_accounts`（账号+密文 PAT）、`gitgreen_lock`/`gitgreen_pin_hash`（锁）、`gitgreen_crypto_*`（密钥材料）、`gitgreen_tabs`（多页签）
-- `IndexedDB`（`gitgreen`）：操作日志、下载记录
+- `localStorage`（本地端加密不在此列）：`gitgreen_settings`（设置）、`gitgreen_repo_meta`（仓库收藏/置顶/分组）、`gitgreen_branch_meta`（分支创建时间/备注）、`gitgreen_repo_watch`（Fork/Star 通知基线）、`gitgreen_accounts`（账号+密文 PAT）、`gitgreen_lock`/`gitgreen_pin_hash`（锁）、`gitgreen_crypto_*`（密钥材料）、`gitgreen_tabs`（多页签）
+- `IndexedDB`（`gitgreen`）：操作日志、下载记录、项目动态通知、断点续传分片
 - 全程无自建服务器；仅直连 `api.github.com` 及 GitHub 资产域名
 
 ## 七、开发与构建

@@ -4,7 +4,7 @@ export interface GitHubRepo {
   id: number
   name: string
   full_name: string
-  owner: { login: string }
+  owner: { login: string; avatar_url?: string }
   description: string | null
   language: string | null
   stargazers_count: number
@@ -18,6 +18,9 @@ export interface GitHubRepo {
   has_discussions: boolean
   homepage: string | null
   updated_at: string
+  created_at?: string
+  pushed_at?: string
+  html_url?: string
   clone_url: string
   /** 网络内 fork 总数 */
   network_count?: number
@@ -79,6 +82,24 @@ export async function getUserRepos(token: string): Promise<ApiResult<GitHubRepo[
     all.push(...res.data)
     if (res.data.length < 100) break
     page++
+  }
+  return { code: 200, msg: 'success', data: all }
+}
+
+/**
+ * 获取当前账号拥有的仓库（仅 affiliation=owner，按更新时间倒序）。
+ * 用于 Fork/Star 动态通知：先拿计数快照，只有计数变化时才进一步拉取触发者。
+ */
+export async function getOwnedRepos(token: string, maxPages = 3): Promise<ApiResult<GitHubRepo[]>> {
+  const all: GitHubRepo[] = []
+  for (let page = 1; page <= maxPages; page++) {
+    const res = (await service.get(
+      `/user/repos?affiliation=owner&sort=updated&direction=desc&per_page=100&page=${page}`,
+      { headers: auth(token) }
+    )) as unknown as ApiResult<GitHubRepo[]>
+    if (res.code !== 200 || !res.data) return res
+    all.push(...res.data)
+    if (res.data.length < 100) break
   }
   return { code: 200, msg: 'success', data: all }
 }

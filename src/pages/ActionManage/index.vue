@@ -38,7 +38,7 @@
             <div class="m-card-head">
               <span v-if="settings.config.showRowIndex" class="m-idx">{{ idx + 1 }}</span>
               <div class="m-card-title">
-                <div class="t">#{{ r.run_number }} {{ r.display_title || r.name }}</div>
+                <div class="t" :title="runTitle(r)" @click.stop="openRunDetail(r)">#{{ r.run_number }} {{ runTitle(r) }}</div>
                 <div class="m-sub">{{ r.head_branch }} · {{ r.event }} · {{ new Date(r.created_at).toLocaleString() }}</div>
                 <div v-if="runTags[r.id]" class="m-sub m-rel">
                   <van-tag type="success" plain size="medium" class="mono">{{ runTags[r.id] }}</van-tag>
@@ -55,6 +55,7 @@
               </van-tag>
             </div>
             <div class="m-actions">
+              <van-button size="mini" plain @click="openRunDetail(r)">完整描述</van-button>
               <van-button size="mini" type="primary" plain @click="openSteps(r)">进度</van-button>
               <van-button size="mini" type="primary" plain @click="openLogs(r)">日志</van-button>
               <van-button size="mini" type="primary" plain @click="openRunResult(r)">产物/结果</van-button>
@@ -281,9 +282,10 @@
           </div>
           <el-table :data="runs" border stripe v-loading="runsLoading">
             <el-table-column v-if="settings.config.showRowIndex" type="index" label="#" width="55" />
-            <el-table-column label="运行" min-width="200">
+            <el-table-column label="运行" min-width="240">
               <template #default="{ row }">
-                <span class="mono">#{{ row.run_number }}</span> {{ row.display_title || row.name }}
+                <span class="mono">#{{ row.run_number }}</span>
+                <span class="run-title-text" :title="runTitle(row)" @click="openRunDetail(row)">{{ runTitle(row) }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="head_branch" label="分支" width="140" />
@@ -506,6 +508,46 @@
       </template>
     </el-dialog>
     </template>
+
+    <!-- 运行完整描述：列表空间有限时点击标题/「完整描述」查看全文 -->
+    <el-dialog v-if="!isMobile" v-model="runDetailVisible" title="运行完整描述" width="560px">
+      <template v-if="runDetail">
+        <div class="run-detail-label">运行标题 / 描述</div>
+        <div class="run-detail-title">{{ runTitle(runDetail) }}</div>
+        <el-descriptions :column="1" border size="small" class="run-detail-desc">
+          <el-descriptions-item label="运行编号">#{{ runDetail.run_number }}</el-descriptions-item>
+          <el-descriptions-item label="工作流">{{ runDetail.name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="分支 / 触发方式">{{ runDetail.head_branch || '-' }} · {{ runDetail.event || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ runText(runDetail) }}</el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ new Date(runDetail.created_at).toLocaleString() }}</el-descriptions-item>
+          <el-descriptions-item label="更新时间">{{ new Date(runDetail.updated_at).toLocaleString() }}</el-descriptions-item>
+        </el-descriptions>
+      </template>
+      <template #footer>
+        <el-button @click="copyRunTitle">复制描述</el-button>
+        <el-button type="primary" @click="runDetailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <van-popup v-else v-model:show="runDetailVisible" position="bottom" round>
+      <div class="m-popup" v-if="runDetail">
+        <div class="m-popup-title">运行完整描述</div>
+        <div class="run-detail-label">运行标题 / 描述</div>
+        <div class="run-detail-title">{{ runTitle(runDetail) }}</div>
+        <van-cell-group inset class="run-detail-desc">
+          <van-cell title="运行编号" :value="`#${runDetail.run_number}`" />
+          <van-cell title="工作流" :value="runDetail.name || '-'" />
+          <van-cell title="分支 / 触发方式" :value="`${runDetail.head_branch || '-'} · ${runDetail.event || '-'}`" />
+          <van-cell title="状态" :value="runText(runDetail)" />
+          <van-cell title="创建时间" :value="new Date(runDetail.created_at).toLocaleString()" />
+          <van-cell title="更新时间" :value="new Date(runDetail.updated_at).toLocaleString()" />
+        </van-cell-group>
+        <div class="m-actions">
+          <van-button block plain @click="copyRunTitle">复制描述</van-button>
+          <van-button block @click="runDetailVisible = false">关闭</van-button>
+        </div>
+      </div>
+    </van-popup>
 
     <QrDialog v-model="qrVisible" :text="qrText" :title="qrTitle" />
   </div>
@@ -1099,11 +1141,39 @@ function runTagType(row: WorkflowRun) {
   return 'danger'
 }
 
+/** 运行标题/描述（列表空间不足时可在详情弹窗中看全文） */
+function runTitle(row: WorkflowRun): string {
+  return row.display_title || row.name || `运行 #${row.run_number}`
+}
+
+const runDetailVisible = ref(false)
+const runDetail = ref<WorkflowRun | null>(null)
+
+function openRunDetail(row: WorkflowRun) {
+  runDetail.value = row
+  runDetailVisible.value = true
+}
+
+async function copyRunTitle() {
+  if (!runDetail.value) return
+  const text = runTitle(runDetail.value)
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      ElMessage.success('完整描述已复制')
+    } catch {
+      ElMessage.warning('复制失败，请手动选择文本复制')
+    }
+  } else {
+    ElMessage.warning('复制失败，请手动选择文本复制')
+  }
+}
+
 function runText(row: WorkflowRun) {
   if (row.status === 'in_progress') return '运行中'
   if (row.status === 'queued') return '排队中'
   if (row.status === 'completed') {
-    return ({ success: '成功', failure: '失败', cancelled: '取消', skipped: '跳过', neutral: '无结果', timed_out: '超时', action_required: '需处理' } as Record<string, string>)[row.conclusion || ''] || row.conclusion
+    return ({ success: '成功', failure: '失败', cancelled: '取消', skipped: '跳过', neutral: '无结果', timed_out: '超时', action_required: '需处理' } as Record<string, string>)[row.conclusion || ''] || row.conclusion || '未知'
   }
   return row.status
 }
@@ -1386,6 +1456,15 @@ async function downloadArtifact(art: RunArtifact) {
   const filename = `${art.name}.zip`
   const accept = 'application/vnd.github+json'
   const accountId = repoStore.currentAccountId
+  // 「我的下载」页据此显示本次产物来自哪次构建（运行 #、工作流、产物名）
+  const sourceMeta = {
+    source: 'artifact' as const,
+    repo: `${ctx.value.owner}/${ctx.value.repo}`,
+    runId: resultRun.value?.id,
+    runNumber: resultRun.value?.run_number,
+    runTitle: resultRun.value ? runTitle(resultRun.value) : undefined,
+    artifactName: art.name
+  }
   try {
     const pat = await withPat()
     if (!pat) return
@@ -1396,7 +1475,8 @@ async function downloadArtifact(art: RunArtifact) {
       status: 'downloading',
       url: art.archive_download_url,
       accept,
-      accountId
+      accountId,
+      ...sourceMeta
     })
     await executeDownload(
       { id: recordId, url: art.archive_download_url, filename, accept, accountId },
@@ -1414,7 +1494,8 @@ async function downloadArtifact(art: RunArtifact) {
             size: info.total || undefined,
             url: art.archive_download_url,
             accept,
-            accountId
+            accountId,
+            ...sourceMeta
           })
           ElMessage.success(info.path ? `已保存到 ${info.path}` : `${filename} 下载完成`)
           logStore.write({
@@ -1437,7 +1518,8 @@ async function downloadArtifact(art: RunArtifact) {
             error: msg,
             url: art.archive_download_url,
             accept,
-            accountId
+            accountId,
+            ...sourceMeta
           })
           ElMessage.error(`下载失败：${msg}`)
         }
@@ -1934,5 +2016,39 @@ onBeforeUnmount(() => {
   max-height: 56vh;
   overflow: auto;
   padding-right: 4px;
+}
+/* 运行列表中的标题：默认单行省略，悬停看完整 title，点击打开完整描述弹窗 */
+.run-title-text {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  cursor: pointer;
+}
+.run-title-text:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.run-detail-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.run-detail-title {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-page);
+  margin-bottom: 14px;
+}
+.run-detail-desc {
+  margin-bottom: 4px;
 }
 </style>

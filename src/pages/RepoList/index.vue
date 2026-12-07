@@ -20,6 +20,9 @@
         <van-button size="small" plain :type="onlyFavorite ? 'warning' : 'default'" @click="onlyFavorite = !onlyFavorite">
           {{ onlyFavorite ? '看全部' : '只看收藏' }}
         </van-button>
+        <van-button size="small" plain :type="onlyOwn ? 'warning' : 'default'" @click="onlyOwn = !onlyOwn">
+          {{ onlyOwn ? '看全部' : '只看我创建' }}
+        </van-button>
         <van-button size="small" plain :type="onlyAdHoc ? 'warning' : 'default'" @click="onlyAdHoc = !onlyAdHoc">
           {{ onlyAdHoc ? '看全部' : '只看外部' }}
         </van-button>
@@ -199,6 +202,7 @@
               <span>{{ searchKw ? `全局搜索：${searchKw}` : accountTitle }}</span>
               <div>
                 <el-checkbox v-model="onlyFavorite">只看收藏</el-checkbox>
+                <el-checkbox v-model="onlyOwn">只看我创建的（隐藏 Fork）</el-checkbox>
                 <el-checkbox v-model="onlyAdHoc">只看外部</el-checkbox>
               </div>
             </div>
@@ -420,6 +424,8 @@ function exitGhSearch() {
   searchKw.value = ''
 }
 const onlyFavorite = ref(false)
+/** 只看自己创建的仓库：隐藏从别的仓库 Fork/克隆过来的仓库 */
+const onlyOwn = ref(false)
 const onlyAdHoc = ref(false)
 const createVisible = ref(false)
 const createForm = reactive({ name: '', description: '', private: false })
@@ -454,12 +460,15 @@ const treeData = computed<TreeNode[]>(() =>
       label: acc.remark ? `${acc.remark}（${acc.username}）` : acc.username,
       isAccount: true,
       id: acc.id,
-      children: repoStore.sortedRepos(repos).map(r => ({
-        key: `repo:${acc.id}:${r.full_name}`,
-        label: repoStore.isAdHocRepo(r.full_name) ? `${r.name}（外部）` : r.name,
-        isAccount: false,
-        id: r.full_name
-      }))
+      children: repoStore
+        .sortedRepos(repos)
+        .filter(r => !onlyOwn.value || !r.fork)
+        .map(r => ({
+          key: `repo:${acc.id}:${r.full_name}`,
+          label: repoStore.isAdHocRepo(r.full_name) ? `${r.name}（外部）` : r.name,
+          isAccount: false,
+          id: r.full_name
+        }))
     }
   })
 )
@@ -514,11 +523,13 @@ watch(
   }
 )
 
-/** 按「只看收藏 / 只看外部」过滤 */
+/** 按「只看收藏 / 只看我创建 / 只看外部」过滤 */
 function applyFilters(list: GitHubRepo[]): GitHubRepo[] {
   return list.filter(
     r =>
       (!onlyFavorite.value || repoStore.getMeta(r.full_name).favorite) &&
+      // 自己创建 = 非 Fork；Fork 仓库不进入「只看我创建」结果
+      (!onlyOwn.value || !r.fork) &&
       (!onlyAdHoc.value || repoStore.isAdHocRepo(r.full_name))
   )
 }
@@ -532,6 +543,7 @@ const displayRepos = computed<GitHubRepo[]>(() => {
 
 const emptyText = computed(() => {
   if (ghMode.value && searchKw.value.trim()) return '本地列表未匹配到仓库，可查看上方「GitHub 全站搜索」结果'
+  if (onlyOwn.value) return '暂无自己创建的仓库（已隐藏从其它仓库 Fork 过来的仓库），可关闭「只看我创建」查看全部'
   if (onlyAdHoc.value) return '暂无外部仓库，可通过顶栏「打开链接」或「搜GitHub → 加入外部」接入账号外的仓库'
   return '暂无仓库，请从左侧选择账号或点击「新建远程仓库」'
 })

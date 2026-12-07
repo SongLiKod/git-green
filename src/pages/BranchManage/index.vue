@@ -14,11 +14,14 @@
             <div class="m-card-title">
               <div class="t">{{ b.name }}</div>
               <div class="m-sub" title="点击查看提交详情"><span class="m-link" @click="openCommit(b)">{{ b.commit.sha.slice(0, 8) }}</span></div>
+              <div class="m-sub m-created" :title="`创建时间：${formatCreated(metaOf(b.name).createdAt)}`">创建于 {{ formatCreated(metaOf(b.name).createdAt) }}</div>
+              <div v-if="metaOf(b.name).note" class="m-note" :title="metaOf(b.name).note">备注：{{ metaOf(b.name).note }}</div>
             </div>
             <van-tag v-if="b.name === repo?.default_branch" type="success">默认</van-tag>
             <van-tag v-if="b.protected" type="warning">保护</van-tag>
           </div>
           <div class="m-actions">
+            <van-button size="mini" plain @click="editNote(b)">{{ metaOf(b.name).note ? '编辑备注' : '备注' }}</van-button>
             <van-button size="mini" plain @click="openRename(b)">重命名</van-button>
             <van-button size="mini" plain @click="openProtect(b)">保护规则</van-button>
             <van-button size="mini" type="danger" plain @click="onDelete(b)">删除</van-button>
@@ -120,9 +123,27 @@
               <el-tag v-if="row.protected" size="small" type="warning">受保护</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="最新提交" width="150">
+          <el-table-column label="最新提交" width="130">
             <template #default="{ row }">
               <el-button link type="primary" @click="openCommit(row)">{{ row.commit.sha.slice(0, 8) }}</el-button>
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="170">
+            <template #header>
+              <el-tooltip content="GitHub 不提供分支创建时间：本工具创建的分支记录准确时间，其它分支记录首次同步时间" placement="top">
+                <span class="th-hint">创建时间</span>
+              </el-tooltip>
+            </template>
+            <template #default="{ row }">
+              <span class="created-text">{{ formatCreated(metaOf(row.name).createdAt) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="备注" min-width="180">
+            <template #default="{ row }">
+              <div v-if="metaOf(row.name).note" class="branch-note" :title="metaOf(row.name).note" @click="editNote(row)">
+                {{ metaOf(row.name).note }}
+              </div>
+              <el-button v-else link type="primary" @click="editNote(row)">添加备注</el-button>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="260">
@@ -232,7 +253,7 @@
 
 <script setup lang="ts">
 defineOptions({ name: 'BranchManage' })
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { useAccountStore } from '@/stores/useAccountStore'
@@ -254,6 +275,17 @@ import { getRepoSetting } from '@/api/githubRepo'
 import { getCommit } from '@/api/githubIssue'
 import type { GithubCommitInfo } from '@/api/githubIssue'
 import { useIsMobile } from '@/utils/platform'
+import {
+  branchMetaKey,
+  ensureBranchMeta,
+  loadBranchMeta,
+  removeBranchMeta,
+  renameBranchMeta,
+  setBranchCreatedAt,
+  setBranchNote,
+  type BranchMeta,
+  type BranchMetaMap
+} from '@/utils/branchMeta'
 import FileDiffList, { type DiffFile } from '@/components/FileDiffList.vue'
 import SourceFilePreview, { loadSourcePreview } from '@/components/SourceFilePreview.vue'
 
@@ -409,6 +441,45 @@ const repo = computed(() => repoStore.currentRepo)
 const ctx = computed(() => repoStore.currentOwnerName())
 
 const branches = ref<GitHubBranch[]>([])
+/** 当前仓库的分支本地补充信息（创建时间 / 备注） */
+const branchMetaMap = ref<BranchMetaMap>(loadBranchMeta())
+
+function metaOf(branch: string): BranchMeta {
+  return (
+    branchMetaMap.value[branchMetaKey(repo.value?.full_name || '', branch)] || {
+      createdAt: 0,
+      note: '',
+      updatedAt: 0
+    }
+  )
+}
+
+function formatCreated(ts: number): string {
+  return ts > 0 ? new Date(ts).toLocaleString() : '—'
+}
+
+function refreshBranchMeta() {
+  branchMetaMap.value = loadBranchMeta()
+}
+
+async function editNote(row: GitHubBranch) {
+  const full = repo.value?.full_name
+  if (!full) return
+  try {
+    const r = await ElMessageBox.prompt(`为分支「${row.name}」设置备注（仅保存在本机，不写回 GitHub）：`, '分支备注', {
+      inputValue: metaOf(row.name).note,
+      inputPlaceholder: '例如：发版分支 / 临时修复 / 负责人',
+      confirmButtonText: '保存',
+      cancelButtonText: '取消'
+    })
+    setBranchNote(full, row.name, String(r.value || ''))
+    refreshBranchMeta()
+    ElMessage.success('分支备注已保存')
+  } catch {
+    /* 用户取消 */
+  }
+}
+
 /** 分支列表分页显示：一次只展示一部分，点「加载更多」再追加（同提交历史列表交互） */
 const BRANCH_PAGE = 30
 const branchVisible = ref(BRANCH_PAGE)
@@ -454,6 +525,13 @@ async function loadBranches() {
   if (res.code === 200) {
     branches.value = res.data || []
     branchVisible.value = BRANCH_PAGE
+    const defaultCreatedAt = repo.value?.created_at ? Date.parse(repo.value.created_at) : 0
+    branchMetaMap.value = ensureBranchMeta(
+      repo.value?.full_name || `${ctx.value.owner}/${ctx.value.repo}`,
+      branches.value.map(b => b.name),
+      repo.value?.default_branch || '',
+      Number.isFinite(defaultCreatedAt) ? defaultCreatedAt : 0
+    )
     if (!diffBase.value) diffBase.value = repo.value?.default_branch || branches.value[0]?.name || ''
     if (!diffHead.value) diffHead.value = branches.value.find(b => b.name !== diffBase.value)?.name || ''
     // 同仓库侧分支列表直接复用本仓库分支
@@ -481,6 +559,12 @@ async function submitCreate() {
   saving.value = false
   if (res.code === 200 || res.code === 201) {
     ElMessage.success(`分支 ${createForm.name} 创建成功`)
+    setBranchCreatedAt(
+      repo.value?.full_name || `${ctx.value.owner}/${ctx.value.repo}`,
+      createForm.name.trim(),
+      Date.now()
+    )
+    refreshBranchMeta()
     logStore.write({ module: 'branch', action: '创建分支', detail: `${ctx.value.owner}/${ctx.value.repo}：${createForm.from} → ${createForm.name}`, level: 'success' })
     createVisible.value = false
     loadBranches()
@@ -504,6 +588,8 @@ async function onDelete(row: GitHubBranch) {
   const res = await deleteBranch(pat, ctx.value.owner, ctx.value.repo, row.name)
   if (res.code === 200 || res.code === 204) {
     ElMessage.success('分支已删除')
+    removeBranchMeta(repo.value?.full_name || `${ctx.value.owner}/${ctx.value.repo}`, row.name)
+    refreshBranchMeta()
     logStore.write({ module: 'branch', action: '删除分支', detail: `${ctx.value.owner}/${ctx.value.repo}：${row.name}`, level: 'warning' })
     loadBranches()
   } else {
@@ -538,6 +624,8 @@ async function openRename(row: GitHubBranch) {
   const res = await renameBranch(pat, ctx.value.owner, ctx.value.repo, row.name, newName, repo.value?.default_branch || '')
   if (res.code === 200 || res.code === 204) {
     ElMessage.success('分支重命名完成')
+    renameBranchMeta(repo.value?.full_name || `${ctx.value.owner}/${ctx.value.repo}`, row.name, newName)
+    refreshBranchMeta()
     logStore.write({ module: 'branch', action: '重命名分支', detail: `${ctx.value.owner}/${ctx.value.repo}：${row.name} → ${newName}`, level: 'warning' })
     await repoStore.refreshCurrent()
     loadBranches()
@@ -738,6 +826,8 @@ onMounted(() => {
   loadNetworkRepos()
   applyRouteQuery()
 })
+// 从备份还原/重置数据后重新读取本地备注
+onActivated(refreshBranchMeta)
 </script>
 
 <style scoped>
@@ -779,6 +869,37 @@ onMounted(() => {
 .branch-name {
   font-family: Consolas, monospace;
   margin-right: 6px;
+}
+.th-hint {
+  border-bottom: 1px dashed var(--text-secondary);
+  cursor: help;
+}
+.created-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.branch-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 54px;
+  overflow: auto;
+  cursor: pointer;
+}
+.branch-note:hover {
+  color: var(--color-primary);
+}
+.m-created {
+  white-space: nowrap;
+}
+.m-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .diff-toolbar {
   display: flex;

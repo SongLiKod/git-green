@@ -99,6 +99,7 @@
             <span class="platform-tag">{{ platformName }}</span>
           </div>
           <div class="header-right">
+            <NotificationBell />
             <el-button link type="primary" @click="openGithubSearch">
               <el-icon><Search /></el-icon>
               <span style="margin-left: 4px">GitHub搜索</span>
@@ -135,6 +136,7 @@
                 :value="previewOption.full_name"
               />
             </el-select>
+            <NotificationBell />
             <div class="icon-btn" title="GitHub搜索" @click="openGithubSearch">
               <el-icon :size="18"><Search /></el-icon>
             </div>
@@ -208,10 +210,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { User, Folder, FolderOpened, Tools, Share, Clock, VideoPlay, Download, Document, Setting, Notebook, Expand, Fold, RefreshRight, Odometer, Tickets, Connection, Link, CopyDocument, Search } from '@element-plus/icons-vue'
 import AppLock from '@/components/AppLock.vue'
 import OpenLinkDialog from '@/components/OpenLinkDialog.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
 import { useAccountStore } from '@/stores/useAccountStore'
 import { useRepoStore } from '@/stores/useRepoStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTabStore } from '@/stores/useTabStore'
+import { useNotifyStore } from '@/stores/useNotifyStore'
 import { initCrypto } from '@/utils/crypto'
 import { initLock } from '@/utils/lockService'
 import { getPlatform, isWindowsClient, useIsMobile } from '@/utils/platform'
@@ -222,6 +226,7 @@ const accountStore = useAccountStore()
 const repoStore = useRepoStore()
 const settingsStore = useSettingsStore()
 const tabStore = useTabStore()
+const notifyStore = useNotifyStore()
 
 const booted = ref(false)
 const activeId = ref('')
@@ -366,8 +371,14 @@ function scheduleSync() {
   }
 }
 
+function scheduleNotify() {
+  const { notifyEnabled, notifyIntervalMinutes } = settingsStore.config
+  notifyStore.startPolling(notifyEnabled ? notifyIntervalMinutes : 0)
+}
+
 watch(() => [settingsStore.config.inspectionEnabled, settingsStore.config.inspectionIntervalMinutes], scheduleInspection)
 watch(() => [settingsStore.config.autoSyncEnabled, settingsStore.config.syncInterval], scheduleSync)
+watch(() => [settingsStore.config.notifyEnabled, settingsStore.config.notifyIntervalMinutes], scheduleNotify)
 
 onMounted(async () => {
   settingsStore.init()
@@ -385,11 +396,14 @@ onMounted(async () => {
   accountStore.checkAll(false)
   scheduleInspection()
   scheduleSync()
+  await notifyStore.load()
+  scheduleNotify()
 })
 
 onBeforeUnmount(() => {
   if (inspectionTimer) window.clearInterval(inspectionTimer)
   if (syncTimer) window.clearInterval(syncTimer)
+  notifyStore.stopPolling()
 })
 </script>
 
@@ -508,6 +522,8 @@ onBeforeUnmount(() => {
   z-index: 9;
 }
 .mobile-title {
+  flex: 1;
+  min-width: 0;
   font-size: 15px;
   font-weight: 600;
   color: var(--text-main);
