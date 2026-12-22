@@ -422,6 +422,13 @@ async function downloadFile(path: string, size = 0, refVal = branch.value) {
   const filename = path.split('/').pop() || path
   const recordId = `file-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const detail = `${c.owner}/${c.repo}:${targetRef} ${path}`
+  // 「我的下载」页展示来源：仓库 + 分支/提交 + 文件路径
+  const sourceMeta = {
+    source: 'file' as const,
+    repo: `${c.owner}/${c.repo}`,
+    ref: targetRef,
+    filePath: path
+  }
   // 统一走 api.github.com（带 Token 支持私有仓库/大文件，且预检允许 Authorization，不会被浏览器拦成网络错误）
   const sourceUrl = contentsRawUrl(c.owner, c.repo, path, targetRef)
   const accept = 'application/vnd.github.raw'
@@ -434,14 +441,14 @@ async function downloadFile(path: string, size = 0, refVal = branch.value) {
       return
     }
     // 记录里带上 url/accept/accountId，「下载」页据此一键继续
-    saveDownload({ id: recordId, filename, percent: 0, status: 'downloading', size, url: sourceUrl, accept, accountId })
+    saveDownload({ id: recordId, filename, percent: 0, status: 'downloading', size, url: sourceUrl, accept, accountId, ...sourceMeta })
 
     await executeDownload({ id: recordId, url: sourceUrl, filename, accept, size, accountId }, pat, {
       onDone: info => {
         markDownloading(path, false)
         if (info.blob) {
           saveBlob(info.blob, filename)
-          saveDownload({ id: recordId, filename, percent: 100, status: 'done', size: info.total || size, url: sourceUrl, accept, accountId })
+          saveDownload({ id: recordId, filename, percent: 100, status: 'done', size: info.total || size, url: sourceUrl, accept, accountId, ...sourceMeta })
           ElMessage.success(`${filename} 下载完成`)
           logStore.write({ module: 'file', action: '下载文件', detail, level: 'success' })
           return
@@ -456,7 +463,8 @@ async function downloadFile(path: string, size = 0, refVal = branch.value) {
           uri: info.uri,
           url: sourceUrl,
           accept,
-          accountId
+          accountId,
+          ...sourceMeta
         })
         ElMessage.success(`${filename} 已保存到 ${info.path}`)
         logStore.write({ module: 'file', action: '下载文件', detail: `${detail} 已保存到 ${info.path}`, level: 'success' })
@@ -473,7 +481,8 @@ async function downloadFile(path: string, size = 0, refVal = branch.value) {
           url: sourceUrl,
           accept,
           accountId,
-          loaded: partial?.loaded
+          loaded: partial?.loaded,
+          ...sourceMeta
         })
         ElMessage.error(`下载失败：${msg}`)
         logStore.write({ module: 'file', action: '下载文件', detail: `${detail} 下载失败：${msg}`, level: 'error' })
@@ -482,7 +491,7 @@ async function downloadFile(path: string, size = 0, refVal = branch.value) {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err || '未知错误')
     markDownloading(path, false)
-    saveDownload({ id: recordId, filename, percent: 0, status: 'error', size, error: msg, url: sourceUrl, accept, accountId })
+    saveDownload({ id: recordId, filename, percent: 0, status: 'error', size, error: msg, url: sourceUrl, accept, accountId, ...sourceMeta })
     ElMessage.error(`下载失败：${msg}`)
     logStore.write({ module: 'file', action: '下载文件', detail: `${detail} 下载失败：${msg}`, level: 'error' })
   }

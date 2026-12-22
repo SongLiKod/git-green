@@ -47,6 +47,24 @@
       </div>
     </div>
 
+    <!-- 项目动态通知 -->
+    <div class="settings-group">
+      <div class="settings-group__title"><el-icon><Bell /></el-icon>项目动态通知<span class="sub">有人收藏 / Fork 我的仓库时提醒</span></div>
+      <div class="setting-row">
+        <div class="setting-row__label"><span>启用动态通知</span><span class="desc">定期检查自己拥有的仓库是否有新的 Star / Fork；首次检查只建立基线，不会补发历史通知</span></div>
+        <el-switch :model-value="config.notifyEnabled" @change="(v: any) => settings.update({ notifyEnabled: !!v })" />
+      </div>
+      <div class="setting-row">
+        <div class="setting-row__label"><span>检查间隔</span><span class="desc">间隔越短越及时，但会增加 API 调用；有变化时才拉取触发者详情</span></div>
+        <el-select :model-value="config.notifyIntervalMinutes" style="width: 140px" @update:model-value="(v: any) => settings.update({ notifyIntervalMinutes: Number(v) || 10 })">
+          <el-option :value="5" label="5 分钟" />
+          <el-option :value="10" label="10 分钟" />
+          <el-option :value="30" label="30 分钟" />
+          <el-option :value="60" label="60 分钟" />
+        </el-select>
+      </div>
+    </div>
+
     <!-- 健康巡检 -->
     <div class="settings-group">
       <div class="settings-group__title"><el-icon><Monitor /></el-icon>健康巡检</div>
@@ -81,7 +99,7 @@
     <div class="settings-group">
       <div class="settings-group__title"><el-icon><Files /></el-icon>数据备份 / 还原<span class="sub">账号密钥使用 AES-256-CBC 加密存储</span></div>
       <div class="setting-row">
-        <div class="setting-row__label"><span>导出备份</span><span class="desc">包含账号、收藏分组、设置、下载记录与操作日志</span></div>
+        <div class="setting-row__label"><span>导出备份</span><span class="desc">包含账号、收藏分组、分支备注、项目动态通知、设置、下载记录与操作日志</span></div>
         <div class="setting-row__action">
           <el-checkbox v-model="backupIncludeCredentials">包含密钥</el-checkbox>
           <el-button type="primary" :loading="backuping" @click="doBackup">导出</el-button>
@@ -188,7 +206,7 @@
     <div class="settings-group settings-group--danger">
       <div class="settings-group__title"><el-icon><WarningFilled /></el-icon>危险操作</div>
       <div class="setting-row">
-        <div class="setting-row__label"><span>重置资源数据（保留账号）</span><span class="desc">清除仓库缓存、收藏分组、下载记录与操作日志，保留账号与设置，便于重新同步</span></div>
+        <div class="setting-row__label"><span>重置资源数据（保留账号）</span><span class="desc">清除仓库缓存、收藏分组、分支备注、项目通知、下载记录与操作日志，保留账号与设置，便于重新同步</span></div>
         <el-button type="warning" plain :loading="resetting" @click="doResetData">重置</el-button>
       </div>
       <div class="setting-row">
@@ -237,7 +255,7 @@
 defineOptions({ name: 'Settings' })
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Files, Grid, InfoFilled, Lock, Message, Monitor, Odometer, Setting, Sunny, WarningFilled } from '@element-plus/icons-vue'
+import { Bell, Files, Grid, InfoFilled, Lock, Message, Monitor, Odometer, Setting, Sunny, WarningFilled } from '@element-plus/icons-vue'
 import { useThemeStore } from '@/stores/useThemeStore'
 import { useSettingsStore, SYNC_INTERVAL_OPTIONS } from '@/stores/useSettingsStore'
 import type { SyncIntervalMinutes, PageMode } from '@/stores/useSettingsStore'
@@ -377,6 +395,7 @@ async function applyRestore(content: string) {
     repoStore.reloadMeta()
     settings.init()
     let msg = `还原成功：账号 ${result.accounts} / 分组收藏 ${result.meta} / 下载记录 ${result.downloads} / 日志 ${result.logs}`
+    if (result.notices) msg += ` / 项目通知 ${result.notices}`
     if (result.email) msg += ` / 邮箱配置 1`
     if (result.lock) msg += ` / 应用锁设置 1（重启后生效）`
     if (result.successAccounts.length) msg += `\n✓ 密钥可用：${result.successAccounts.join('、')}`
@@ -570,7 +589,7 @@ const resetting = ref(false)
 async function doResetData() {
   try {
     await ElMessageBox.confirm(
-      '将清除除账号与设置外的全部本地数据（仓库缓存、收藏分组、下载记录、操作日志），之后需重新同步仓库。请输入「重置」以确认。',
+      '将清除除账号与设置外的全部本地数据（仓库缓存、收藏分组、分支备注、项目通知、下载记录、操作日志），之后需重新同步仓库。请输入「重置」以确认。',
       '重置数据确认',
       {
         type: 'warning',

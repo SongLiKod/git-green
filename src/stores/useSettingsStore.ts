@@ -16,6 +16,9 @@ export interface SystemConfig {
   menuCollapsed: boolean
   autoSyncEnabled: boolean
   syncInterval: SyncIntervalMinutes
+  /** 项目动态通知（收藏 / Fork） */
+  notifyEnabled: boolean
+  notifyIntervalMinutes: number
   inspectionEnabled: boolean
   inspectionIntervalMinutes: number
   concurrencyLimit: number
@@ -36,6 +39,8 @@ export const DEFAULT_CONFIG: SystemConfig = {
   menuCollapsed: false,
   autoSyncEnabled: true,
   syncInterval: 10,
+  notifyEnabled: true,
+  notifyIntervalMinutes: 10,
   inspectionEnabled: true,
   inspectionIntervalMinutes: 30,
   concurrencyLimit: 4,

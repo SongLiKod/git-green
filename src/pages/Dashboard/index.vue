@@ -87,7 +87,9 @@
           <div v-for="d in recentDownloads" :key="d.id" class="d-row">
             <div class="d-row-main">
               <div class="d-row-name">{{ d.filename }}</div>
-              <div class="d-row-sub">{{ d.time ? new Date(d.time).toLocaleString() : '' }}</div>
+              <div class="d-row-sub">
+                {{ [d.repo, d.runNumber ? `构建 #${d.runNumber}` : '', d.time ? new Date(d.time).toLocaleString() : ''].filter(Boolean).join(' · ') }}
+              </div>
             </div>
             <van-tag :type="d.status === 'done' ? 'success' : d.status === 'error' ? 'danger' : 'primary'" size="medium">
               {{ d.status === 'done' ? '完成' : d.status === 'error' ? '失败' : '下载中' }}

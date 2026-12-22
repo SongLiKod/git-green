@@ -318,6 +318,12 @@ interface DownloadTask {
   accountId?: string
   /** 已下载字节数 */
   loaded?: number
+  /** 下载来源（本页均为 Release 资产，兼容「我的下载」还原的完整记录） */
+  source?: 'artifact' | 'release' | 'file' | 'other'
+  /** 所属仓库 full_name */
+  repo?: string
+  /** Release 标签 */
+  releaseTag?: string
 }
 
 const accountStore = useAccountStore()
@@ -517,7 +523,10 @@ async function startDownload(url: string, filename: string, totalHint: number) {
     filename,
     percent: 0,
     status: 'downloading',
-    size: totalHint || 0
+    size: totalHint || 0,
+    source: 'release',
+    repo: ctx.value ? `${ctx.value.owner}/${ctx.value.repo}` : undefined,
+    releaseTag: detail.value?.tag_name
   })
   tasks.value.unshift(task)
   saveTask(task)
@@ -676,7 +685,10 @@ function saveTask(task: DownloadTask) {
     url: task.url,
     accept: task.accept,
     accountId: task.accountId,
-    loaded: task.loaded
+    loaded: task.loaded,
+    source: task.source,
+    repo: task.repo,
+    releaseTag: task.releaseTag
   })
 }
 

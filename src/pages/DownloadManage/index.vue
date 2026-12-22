@@ -12,6 +12,7 @@
           <div class="m-card-title">
             <div class="t">{{ r.filename }}</div>
             <div class="m-sub">{{ statusText(r.status) }} · {{ formatSize(r.size) }} · {{ formatTime(r.time) }}</div>
+            <div class="m-sub m-source" :title="sourceText(r)">来源：{{ sourceText(r) }}</div>
             <div v-if="r.status === 'downloading'" class="m-prog">
               <van-progress :percentage="progPercent(r)" :show-pivot="false" />
               <div class="m-sub">{{ progText(r) }}</div>
@@ -58,6 +59,11 @@
           <el-table-column label="文件" min-width="220">
             <template #default="{ row }">
               <span class="mono">{{ row.filename }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="来源 / 构建记录" min-width="250">
+            <template #default="{ row }">
+              <div class="source-text" :title="sourceText(row)">{{ sourceText(row) }}</div>
             </template>
           </el-table-column>
           <el-table-column label="状态" width="100">
@@ -185,6 +191,47 @@ function moduleOf(r: DownloadRecord): string {
   if (r.id.startsWith('file-')) return 'file'
   if (r.id.startsWith('artifact-')) return 'action'
   return 'release'
+}
+
+/** 兼容旧记录：没有 source 字段时按 id 前缀推断来源 */
+function sourceKind(r: DownloadRecord): 'artifact' | 'release' | 'file' | 'other' {
+  if (r.source) return r.source
+  if (r.id.startsWith('artifact-')) return 'artifact'
+  if (r.id.startsWith('file-')) return 'file'
+  if (r.id.startsWith('dl-')) return 'release'
+  return 'other'
+}
+
+/**
+ * 下载来源描述。
+ * Action 产物会完整展示「仓库 · 构建 #run_number · 工作流 · 产物名」，
+ * 让用户在「我的下载」页能直接看出下载的是哪一次构建的记录。
+ */
+function sourceText(r: DownloadRecord): string {
+  const kind = sourceKind(r)
+  if (kind === 'artifact') {
+    const parts: string[] = []
+    if (r.repo) parts.push(r.repo)
+    if (r.runNumber) parts.push(`构建 #${r.runNumber}`)
+    else if (r.runId) parts.push(`构建 ID ${r.runId}`)
+    if (r.runTitle) parts.push(r.runTitle)
+    if (r.artifactName) parts.push(`产物 ${r.artifactName}`)
+    return parts.length ? parts.join(' · ') : 'Action 构建产物'
+  }
+  if (kind === 'release') {
+    const parts: string[] = []
+    if (r.repo) parts.push(r.repo)
+    if (r.releaseTag) parts.push(`Release ${r.releaseTag}`)
+    return parts.length ? parts.join(' · ') : 'Release 资产'
+  }
+  if (kind === 'file') {
+    const parts: string[] = []
+    if (r.repo) parts.push(r.repo)
+    if (r.ref) parts.push(r.ref)
+    if (r.filePath) parts.push(r.filePath)
+    return parts.length ? parts.join(' · ') : '仓库文件'
+  }
+  return r.repo || '—'
 }
 
 /**
@@ -319,6 +366,17 @@ onBeforeUnmount(() => {
   margin-top: 2px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+.source-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-main);
+  word-break: break-word;
+}
+.m-source {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.5;
 }
 .m-prog {
   margin-top: 6px;

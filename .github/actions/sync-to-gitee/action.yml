@@ -1,0 +1,67 @@
+name: Sync to Gitee
+description: Mirror the current GitHub repository (branches, tags and full history) to Gitee.
+author: GitGreen
+
+branding:
+  icon: refresh-cw
+  color: green
+
+inputs:
+  gitee-username:
+    description: Gitee username.
+    required: true
+  gitee-token:
+    description: Gitee personal access token with at least the projects scope.
+    required: true
+  gitee-owner:
+    description: Gitee owner (user or organization). Defaults to gitee-username.
+    required: false
+    default: ''
+  gitee-repo:
+    description: Gitee repository name. Defaults to the current GitHub repository name.
+    required: false
+    default: ''
+  gitee-private:
+    description: 'Create the Gitee repository as private. One of auto, true or false. auto follows the source repository visibility.'
+    required: false
+    default: auto
+  create-repo:
+    description: Create the Gitee repository automatically when it does not exist.
+    required: false
+    default: 'true'
+  prune:
+    description: 'Use git push --mirror to remove Gitee branches and tags that no longer exist on GitHub.'
+    required: false
+    default: 'false'
+  github-token:
+    description: Token used to clone the source repository. Defaults to github.token.
+    required: false
+    default: ''
+
+outputs:
+  gitee-repo-url:
+    description: Web URL of the Gitee repository.
+    value: ${{ steps.mirror.outputs.gitee-repo-url }}
+
+runs:
+  using: composite
+  steps:
+    - id: mirror
+      shell: bash
+      env:
+        GITEE_USERNAME: ${{ inputs.gitee-username }}
+        GITEE_TOKEN: ${{ inputs.gitee-token }}
+        GITEE_OWNER: ${{ inputs.gitee-owner }}
+        GITEE_REPO: ${{ inputs.gitee-repo }}
+        GITEE_PRIVATE: ${{ inputs.gitee-private }}
+        CREATE_REPO: ${{ inputs.create-repo }}
+        PRUNE: ${{ inputs.prune }}
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        SOURCE_REPOSITORY: ${{ github.repository }}
+        SOURCE_SERVER_URL: ${{ github.server_url }}
+        SOURCE_PRIVATE: ${{ github.event.repository.private }}
+        SOURCE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        EVENT_NAME: ${{ github.event_name }}
+        DELETED_REF: ${{ github.event.ref }}
+        DELETED_REF_TYPE: ${{ github.event.ref_type }}
+      run: bash "${GITHUB_ACTION_PATH}/sync-to-gitee.sh"
