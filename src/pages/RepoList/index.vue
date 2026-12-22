@@ -93,39 +93,15 @@
       <van-popup v-model:show="cloneVisible" position="bottom" round>
         <div class="m-popup">
           <div class="m-popup-title">克隆 {{ cloneRepo?.name || '' }}</div>
-          <van-cell-group inset>
-            <van-cell title="HTTPS" :label="cloneRepo ? cloneUrls(cloneRepo).https : ''" :is-link="false">
-              <template #value>
-                <van-button size="mini" plain @click="cloneRepo && showCloneQr(cloneRepo, cloneUrls(cloneRepo).https, 'HTTPS')">二维码</van-button>
-              </template>
-            </van-cell>
-            <template v-if="cloneRepo && isCustomHost(cloneRepo)">
-              <van-cell title="SSH" :label="cloneUrls(cloneRepo).ssh" :is-link="false">
-                <template #value>
-                  <van-button size="mini" plain @click="cloneRepo && showCloneQr(cloneRepo, cloneUrls(cloneRepo).ssh, 'SSH')">二维码</van-button>
-                </template>
-              </van-cell>
-              <van-cell title="默认SSH" :label="defaultSshUrl(cloneRepo)" :is-link="false">
-                <template #value>
-                  <van-button size="mini" plain @click="cloneRepo && showCloneQr(cloneRepo, defaultSshUrl(cloneRepo), '默认SSH')">二维码</van-button>
-                </template>
-              </van-cell>
+          <div v-if="cloneRepo" class="clone-list">
+            <AcceleratedLink :url="cloneUrls(cloneRepo).https" label="HTTPS" kind="clone" compact show-qr :qr-title="`${cloneRepo.name} · HTTPS克隆地址`" />
+            <template v-if="isCustomHost(cloneRepo)">
+              <AcceleratedLink :url="cloneUrls(cloneRepo).ssh" label="SSH" kind="ssh" compact show-qr :qr-title="`${cloneRepo.name} · SSH克隆地址`" />
+              <AcceleratedLink :url="defaultSshUrl(cloneRepo)" label="默认SSH" kind="ssh" compact show-qr :qr-title="`${cloneRepo.name} · 默认SSH克隆地址`" />
             </template>
-            <van-cell v-else title="SSH" :label="cloneRepo ? cloneUrls(cloneRepo).ssh : ''" :is-link="false">
-              <template #value>
-                <van-button size="mini" plain @click="cloneRepo && showCloneQr(cloneRepo, cloneUrls(cloneRepo).ssh, 'SSH')">二维码</van-button>
-              </template>
-            </van-cell>
-          </van-cell-group>
-          <div class="m-actions">
-            <van-button block plain @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).https : '')">复制 HTTPS</van-button>
-            <template v-if="cloneRepo && isCustomHost(cloneRepo)">
-              <van-button block plain @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).ssh : '')">复制 SSH</van-button>
-              <van-button block plain @click="copyClone(cloneRepo ? defaultSshUrl(cloneRepo) : '')">复制 默认SSH</van-button>
-            </template>
-            <van-button v-else block plain @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).ssh : '')">复制 SSH</van-button>
+            <AcceleratedLink v-else :url="cloneUrls(cloneRepo).ssh" label="SSH" kind="ssh" compact show-qr :qr-title="`${cloneRepo.name} · SSH克隆地址`" />
           </div>
-          <div class="m-sub" style="margin: 10px 16px">配置了自定义 SSH 主机时才显示两个 SSH 地址</div>
+          <div class="m-sub" style="margin: 10px 16px">SSH 地址不受公共 HTTP 镜像加速；开启加速时请复制 HTTPS 加速地址。配置了自定义 SSH 主机时才显示两个 SSH 地址。</div>
         </div>
       </van-popup>
     </template>
@@ -275,6 +251,9 @@
           <template #header>本地 Git（Windows 客户端独有）</template>
           <el-alert v-if="!repoStore.currentRepo" type="info" :closable="false" title="请先在上方选择仓库" />
           <template v-else>
+            <div v-if="acceleratorStore.enabled" class="form-tip" style="margin-bottom: 8px">
+              当前公共加速：{{ acceleratorStore.activeMirror?.name }}。Clone 会优先使用公共镜像 HTTPS 地址（失败自动回退直连）；Push / Pull 通常仍需直连 GitHub，公共镜像多为只读。
+            </div>
             <div class="git-toolbar">
               <el-input v-model="gitDir" placeholder="本地目录（留空则克隆到当前工作目录）" style="width: 300px" />
               <el-select v-model="gitBranch" placeholder="切换分支" style="width: 180px">
@@ -313,34 +292,16 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="cloneVisible" :title="`克隆 ${cloneRepo?.full_name || ''}`" width="560px">
-      <div class="clone-row">
-        <span class="clone-label">HTTPS</span>
-        <el-input :model-value="cloneRepo ? cloneUrls(cloneRepo).https : ''" readonly />
-        <el-button @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).https : '')">复制</el-button>
-        <el-button @click="showCloneQr(cloneRepo, cloneRepo ? cloneUrls(cloneRepo).https : '', 'HTTPS')">二维码</el-button>
+    <el-dialog v-model="cloneVisible" :title="`克隆 ${cloneRepo?.full_name || ''}`" width="680px">
+      <div v-if="cloneRepo" class="clone-acc-list">
+        <AcceleratedLink :url="cloneUrls(cloneRepo).https" label="HTTPS" kind="clone" show-qr :qr-title="`${cloneRepo.name} · HTTPS克隆地址`" />
+        <template v-if="isCustomHost(cloneRepo)">
+          <AcceleratedLink :url="cloneUrls(cloneRepo).ssh" label="SSH" kind="ssh" show-qr :qr-title="`${cloneRepo.name} · SSH克隆地址`" />
+          <AcceleratedLink :url="defaultSshUrl(cloneRepo)" label="默认SSH" kind="ssh" show-qr :qr-title="`${cloneRepo.name} · 默认SSH克隆地址`" />
+        </template>
+        <AcceleratedLink v-else :url="cloneUrls(cloneRepo).ssh" label="SSH" kind="ssh" show-qr :qr-title="`${cloneRepo.name} · SSH克隆地址`" />
       </div>
-      <template v-if="cloneRepo && isCustomHost(cloneRepo)">
-        <div class="clone-row">
-          <span class="clone-label">SSH</span>
-          <el-input :model-value="cloneRepo ? cloneUrls(cloneRepo).ssh : ''" readonly />
-          <el-button @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).ssh : '')">复制</el-button>
-          <el-button @click="showCloneQr(cloneRepo, cloneRepo ? cloneUrls(cloneRepo).ssh : '', 'SSH')">二维码</el-button>
-        </div>
-        <div class="clone-row">
-          <span class="clone-label">默认SSH</span>
-          <el-input :model-value="cloneRepo ? defaultSshUrl(cloneRepo) : ''" readonly />
-          <el-button @click="copyClone(cloneRepo ? defaultSshUrl(cloneRepo) : '')">复制</el-button>
-          <el-button @click="showCloneQr(cloneRepo, cloneRepo ? defaultSshUrl(cloneRepo) : '', '默认SSH')">二维码</el-button>
-        </div>
-      </template>
-      <div v-else class="clone-row">
-        <span class="clone-label">SSH</span>
-        <el-input :model-value="cloneRepo ? cloneUrls(cloneRepo).ssh : ''" readonly />
-        <el-button @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).ssh : '')">复制</el-button>
-        <el-button @click="showCloneQr(cloneRepo, cloneRepo ? cloneUrls(cloneRepo).ssh : '', 'SSH')">二维码</el-button>
-      </div>
-      <div class="form-tip">SSH 使用账号自定义主机（账号管理里可修改）；配置了自定义主机时才额外展示 默认SSH 地址</div>
+      <div class="form-tip">SSH 使用账号自定义主机（账号管理里可修改）；SSH 协议不支持公共 HTTP 镜像加速，开启加速时可复制 HTTPS 加速地址；配置了自定义主机时才额外展示 默认SSH 地址。</div>
     </el-dialog>
 
     </template>
@@ -365,11 +326,15 @@ import type { GitHubRepo } from '@/api/githubRepo'
 import { getBranches } from '@/api/githubBranch'
 import { isWindowsClient, useIsMobile } from '@/utils/platform'
 import QrDialog from '@/components/QrDialog.vue'
+import AcceleratedLink from '@/components/AcceleratedLink.vue'
+import { accelerateDisplayUrl, acceleratorConfig } from '@/utils/githubAccelerator'
+import { useAcceleratorStore } from '@/stores/useAcceleratorStore'
 import ForkDialog from '@/components/ForkDialog.vue'
 import GithubSearchResults from '@/components/GithubSearchResults.vue'
 
 const accountStore = useAccountStore()
 const repoStore = useRepoStore()
+const acceleratorStore = useAcceleratorStore()
 const settings = useSettingsStore()
 const isWindows = isWindowsClient()
 const isMobile = useIsMobile()
@@ -760,20 +725,46 @@ function gitTarget(): string {
   return gitDir.value.trim() || repoStore.currentRepo?.name || '.'
 }
 
-async function gitCloneUrl(): Promise<string> {
+async function gitCloneOriginalUrl(): Promise<string> {
   const repo = repoStore.currentRepo
   if (!repo) return ''
   const pat = await accountStore.getPat(repoStore.currentAccountId)
   return `https://x-access-token:${pat}@github.com/${repo.full_name}.git`
 }
 
+async function gitCloneUrl(): Promise<string> {
+  const repo = repoStore.currentRepo
+  if (!repo) return ''
+  const plain = `https://github.com/${repo.full_name}.git`
+  const accelerated = accelerateDisplayUrl(plain, 'clone')
+  if (accelerated !== plain) return accelerated
+  // 未开启公共加速时沿用原来的带 Token 直连地址，保证私有仓库可克隆
+  return await gitCloneOriginalUrl()
+}
+
 async function runGit(args: string[], label?: string) {
   const repo = repoStore.currentRepo
   if (!repo || !window.electronAPI) return
   gitRunning.value = true
-  if (args[0] === 'clone') args[1] = await gitCloneUrl()
+  let cloneOriginal = ''
+  if (args[0] === 'clone') {
+    cloneOriginal = await gitCloneOriginalUrl()
+    args[1] = await gitCloneUrl()
+  }
   const cwd = args[0] === 'clone' ? undefined : gitTarget()
-  const res = await window.electronAPI.gitExec(args, cwd)
+  let res = await window.electronAPI.gitExec(args, cwd)
+  if (
+    args[0] === 'clone' &&
+    res.code !== 0 &&
+    cloneOriginal &&
+    args[1] !== cloneOriginal &&
+    acceleratorConfig.value.fallbackDirect
+  ) {
+    // 公共镜像克隆失败时自动回退直连（使用带 Token 的原始地址）
+    args[1] = cloneOriginal
+    res = await window.electronAPI.gitExec(args, cwd)
+    if (res.code === 0) ElMessage.warning('公共镜像克隆失败，本次已回退直连 GitHub')
+  }
   gitOutput.value =
     `$ git ${args[0] === 'clone' ? 'clone <token-url> ...' : args.join(' ')}\n${res.stdout}${res.stderr}\n[退出码 ${res.code}]`
   gitRunning.value = false
@@ -940,6 +931,17 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
+}
+.clone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 16px;
+}
+.clone-acc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .clone-label {
   width: 52px;

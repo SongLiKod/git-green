@@ -1,5 +1,6 @@
 import { auth } from '@/api/request'
 import { downloadResumable } from '@/api/resumable'
+import { accelerateRequestUrl, acceleratorConfig } from '@/utils/githubAccelerator'
 import { loadDownloadPart, saveDownloadPart, removeDownloadPart, updateDownloadProgress } from './db'
 import {
   blobDownload,
@@ -74,17 +75,27 @@ export async function executeDownload(task: DownloadSpec, pat: string, handlers:
     }
   }
 
-  const nativeHandled = startNativeDownload(task.id, task.url, headers, task.filename, {
-    onProgress: (loaded, total) => reportProgress(loaded, total),
-    onDone: saved => {
-      release()
-      handlers.onDone?.({ path: saved.path, uri: saved.uri, total: task.size || 0 })
+  const nativeRequestUrl = accelerateRequestUrl(task.url)
+  const nativeFallbackUrl =
+    nativeRequestUrl !== task.url && acceleratorConfig.value.fallbackDirect ? task.url : ''
+  const nativeHandled = startNativeDownload(
+    task.id,
+    task.url,
+    headers,
+    task.filename,
+    {
+      onProgress: (loaded, total) => reportProgress(loaded, total),
+      onDone: saved => {
+        release()
+        handlers.onDone?.({ path: saved.path, uri: saved.uri, total: task.size || 0 })
+      },
+      onError: msg => {
+        release()
+        handlers.onError?.(msg)
+      }
     },
-    onError: msg => {
-      release()
-      handlers.onError?.(msg)
-    }
-  })
+    { requestUrl: nativeRequestUrl, fallbackUrl: nativeFallbackUrl }
+  )
   if (nativeHandled) return
 
   try {

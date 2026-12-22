@@ -78,6 +78,9 @@
       </div>
     </div>
 
+    <!-- GitHub 公共加速 -->
+    <AcceleratorSettings />
+
     <!-- 请求性能 -->
     <div class="settings-group">
       <div class="settings-group__title"><el-icon><Odometer /></el-icon>请求性能</div>
@@ -258,6 +261,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bell, Files, Grid, InfoFilled, Lock, Message, Monitor, Odometer, Setting, Sunny, WarningFilled } from '@element-plus/icons-vue'
 import { useThemeStore } from '@/stores/useThemeStore'
 import { useSettingsStore, SYNC_INTERVAL_OPTIONS } from '@/stores/useSettingsStore'
+import { useAcceleratorStore } from '@/stores/useAcceleratorStore'
+import AcceleratorSettings from '@/components/AcceleratorSettings.vue'
 import type { SyncIntervalMinutes, PageMode } from '@/stores/useSettingsStore'
 import { useAccountStore } from '@/stores/useAccountStore'
 import { useRepoStore } from '@/stores/useRepoStore'
@@ -274,6 +279,7 @@ const appVersion: string = version
 
 const themeStore = useThemeStore()
 const settings = useSettingsStore()
+const acceleratorStore = useAcceleratorStore()
 const accountStore = useAccountStore()
 const repoStore = useRepoStore()
 const logStore = useLogStore()
@@ -394,6 +400,7 @@ async function applyRestore(content: string) {
     accountStore.reload()
     repoStore.reloadMeta()
     settings.init()
+    await acceleratorStore.init()
     let msg = `还原成功：账号 ${result.accounts} / 分组收藏 ${result.meta} / 下载记录 ${result.downloads} / 日志 ${result.logs}`
     if (result.notices) msg += ` / 项目通知 ${result.notices}`
     if (result.email) msg += ` / 邮箱配置 1`

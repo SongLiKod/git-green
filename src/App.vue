@@ -99,6 +99,15 @@
             <span class="platform-tag">{{ platformName }}</span>
           </div>
           <div class="header-right">
+            <el-tag
+              v-if="acceleratorStore.enabled"
+              class="acc-badge"
+              type="success"
+              effect="plain"
+              size="small"
+              :title="`当前公共加速线路：${acceleratorStore.activeMirror?.name}，点击前往设置`"
+              @click="router.push('/settings')"
+            >加速中 · {{ acceleratorStore.activeMirror?.name }}</el-tag>
             <NotificationBell />
             <el-button link type="primary" @click="openGithubSearch">
               <el-icon><Search /></el-icon>
@@ -114,6 +123,12 @@
         <header v-else class="mobile-header">
           <div class="mobile-title">{{ currentTitle }}</div>
           <div class="mobile-header-right">
+            <van-tag
+              v-if="acceleratorStore.enabled"
+              type="primary"
+              plain
+              @click="router.push('/settings')"
+            >加速</van-tag>
             <el-select
               v-if="showContextBar"
               :model-value="repoStore.currentRepoFullName"
@@ -207,6 +222,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { User, Folder, FolderOpened, Tools, Share, Clock, VideoPlay, Download, Document, Setting, Notebook, Expand, Fold, RefreshRight, Odometer, Tickets, Connection, Link, CopyDocument, Search } from '@element-plus/icons-vue'
 import AppLock from '@/components/AppLock.vue'
 import OpenLinkDialog from '@/components/OpenLinkDialog.vue'
@@ -216,6 +232,7 @@ import { useRepoStore } from '@/stores/useRepoStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTabStore } from '@/stores/useTabStore'
 import { useNotifyStore } from '@/stores/useNotifyStore'
+import { useAcceleratorStore } from '@/stores/useAcceleratorStore'
 import { initCrypto } from '@/utils/crypto'
 import { initLock } from '@/utils/lockService'
 import { getPlatform, isWindowsClient, useIsMobile } from '@/utils/platform'
@@ -227,6 +244,7 @@ const repoStore = useRepoStore()
 const settingsStore = useSettingsStore()
 const tabStore = useTabStore()
 const notifyStore = useNotifyStore()
+const acceleratorStore = useAcceleratorStore()
 
 const booted = ref(false)
 const activeId = ref('')
@@ -380,10 +398,20 @@ watch(() => [settingsStore.config.inspectionEnabled, settingsStore.config.inspec
 watch(() => [settingsStore.config.autoSyncEnabled, settingsStore.config.syncInterval], scheduleSync)
 watch(() => [settingsStore.config.notifyEnabled, settingsStore.config.notifyIntervalMinutes], scheduleNotify)
 
+let lastFallbackNotice = 0
+function onAcceleratorFallback() {
+  const now = Date.now()
+  if (now - lastFallbackNotice < 4000) return
+  lastFallbackNotice = now
+  ElMessage.warning('公共加速线路请求失败，本次已回退直连 GitHub')
+}
+
 onMounted(async () => {
   settingsStore.init()
   await initCrypto()
   await initLock()
+  await acceleratorStore.init()
+  window.addEventListener('gitgreen:accelerator-fallback', onAcceleratorFallback)
   accountStore.reload()
   // 优先恢复刷新前的账号+仓库选择（持久化），无效时回退到当前激活账号
   const restoreId =
@@ -404,6 +432,7 @@ onBeforeUnmount(() => {
   if (inspectionTimer) window.clearInterval(inspectionTimer)
   if (syncTimer) window.clearInterval(syncTimer)
   notifyStore.stopPolling()
+  window.removeEventListener('gitgreen:accelerator-fallback', onAcceleratorFallback)
 })
 </script>
 
@@ -530,6 +559,10 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.acc-badge {
+  cursor: pointer;
+  flex-shrink: 0;
 }
 .mobile-header-right {
   display: flex;

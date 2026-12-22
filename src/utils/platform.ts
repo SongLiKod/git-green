@@ -23,6 +23,10 @@ export interface ElectronAPI {
   system?: {
     getInfo: () => Promise<{ platform: string; versions: Record<string, string> }>
   }
+  /** GitHub 公共加速：告知 Electron 主进程当前镜像主机，用于 CORS 响应头注入 */
+  accelerator?: {
+    setHosts: (hosts: string[]) => Promise<boolean>
+  }
 }
 
 export interface AndroidBridge {
@@ -152,12 +156,22 @@ export function startNativeDownload(
   url: string,
   headers: Record<string, string>,
   filename: string,
-  handlers: NativeDownloadHandlers = {}
+  handlers: NativeDownloadHandlers = {},
+  opts: { requestUrl?: string; fallbackUrl?: string } = {}
 ): boolean {
   if (!window.AndroidBridge) return false
   installNativeCallbacks()
   nativeHandlers.set(id, handlers)
-  window.AndroidBridge.download(JSON.stringify({ id, url, headers, filename }))
+  window.AndroidBridge.download(
+    JSON.stringify({
+      id,
+      url,
+      requestUrl: opts.requestUrl || url,
+      fallbackUrl: opts.fallbackUrl || '',
+      headers,
+      filename
+    })
+  )
   return true
 }
 

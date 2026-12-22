@@ -5,6 +5,7 @@
 import * as crypto from './crypto'
 import { decryptPAT } from './crypto'
 import { getEmailSettings, saveEmailSettings, type EmailSettings } from './emailService'
+import { loadAcceleratorConfig, setAcceleratorConfig } from './githubAccelerator'
 
 const DB_NAME = 'gitgreen'
 const DB_VERSION = 4
@@ -101,6 +102,8 @@ export interface BackupPayload {
   notices?: RepoNotice[]
   logs?: OpLog[]
   emailSettings?: EmailSettings
+  /** GitHub 公共加速配置 */
+  accelerator?: Record<string, unknown>
   lockConfig?: {
     data: Record<string, unknown>
     pinHash?: string
@@ -429,6 +432,7 @@ export async function createBackup(includeCredentials: boolean, pin?: string): P
   payload.repoMeta = JSON.parse(localStorage.getItem('gitgreen_repo_meta') || '{}')
   payload.branchMeta = JSON.parse(localStorage.getItem('gitgreen_branch_meta') || '{}')
   payload.settings = JSON.parse(localStorage.getItem('gitgreen_settings') || '{}')
+  payload.accelerator = { ...loadAcceleratorConfig() }
   if (includeCredentials) {
     payload.emailSettings = getEmailSettings()
     let lockData: Record<string, unknown> = {}
@@ -504,6 +508,10 @@ export async function restoreBackup(
   if (payload.settings && Object.keys(payload.settings).length > 0) {
     localStorage.setItem('gitgreen_settings', JSON.stringify(payload.settings))
     result.settings = 1
+  }
+
+  if (payload.accelerator && typeof payload.accelerator === 'object') {
+    setAcceleratorConfig(payload.accelerator)
   }
 
   if (opts.includeCredentials && payload.emailSettings) {

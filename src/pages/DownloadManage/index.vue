@@ -39,6 +39,7 @@
             @click="resumeRecord(r)"
           >{{ r.loaded ? '继续下载' : '重新下载' }}</van-button>
           <van-button v-else-if="!isAndroid" size="mini" plain @click="openDir">下载目录</van-button>
+          <van-button v-if="r.url" size="mini" plain @click="openLink(r)">链接</van-button>
           <van-button size="mini" type="danger" plain @click="removeRecord(r)">删除记录</van-button>
         </div>
       </div>
@@ -111,6 +112,7 @@
               <el-button v-else-if="row.status === 'error' && row.url" link type="primary" @click="resumeRecord(row)">
                 {{ row.loaded ? '继续下载' : '重新下载' }}
               </el-button>
+              <el-button v-if="row.url" link type="primary" @click="openLink(row)">链接</el-button>
               <el-button link type="danger" @click="removeRecord(row)">删除</el-button>
             </template>
           </el-table-column>
@@ -118,6 +120,9 @@
         <el-empty v-if="records.length === 0" description="暂无下载记录" :image-size="60" />
       </el-card>
     </template>
+    <el-dialog v-model="linkVisible" :title="linkTitle || '下载链接'" width="680px" top="10vh">
+      <AcceleratedLink v-if="linkUrl" :url="linkUrl" kind="resource" show-qr qr-title="下载链接二维码" />
+    </el-dialog>
   </div>
 </template>
 
@@ -130,6 +135,7 @@ import { useLogStore } from '@/stores/useLogStore'
 import { listDownloads, removeDownload, saveDownload } from '@/utils/db'
 import type { DownloadRecord } from '@/utils/db'
 import { executeDownload, saveBlob, isDownloadActive } from '@/utils/downloader'
+import AcceleratedLink from '@/components/AcceleratedLink.vue'
 import {
   useIsMobile,
   isAndroidClient,
@@ -151,6 +157,15 @@ const isAndroid = computed(() => isAndroidClient())
 
 const records = ref<DownloadRecord[]>([])
 const loading = ref(false)
+const linkVisible = ref(false)
+const linkUrl = ref('')
+const linkTitle = ref('')
+function openLink(r: DownloadRecord) {
+  if (!r.url) return
+  linkUrl.value = r.url
+  linkTitle.value = r.filename
+  linkVisible.value = true
+}
 let pollTimer = 0
 
 async function load(silent = false) {

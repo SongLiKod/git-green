@@ -1,4 +1,3 @@
-import axios from 'axios'
 import service, { auth, type ApiResult } from './request'
 import { encryptPAT, decryptPAT, exportKeyMaterial, importKeyMaterial } from '@/utils/crypto'
 
@@ -37,12 +36,7 @@ export async function verifyPat(
     return { code: 200, msg: 'success', data: { ...res.data!, status: 'normal' } }
   }
   if (res.code === 401) {
-    let status: AccountStatus = 'invalid'
-    try {
-      await axios.get('https://api.github.com/user', { headers: auth(token) })
-    } catch (e: any) {
-      if (/expired/i.test(String(e?.response?.data?.message || ''))) status = 'expired'
-    }
+    const status: AccountStatus = /expired/i.test(String(res.detail || res.msg || '')) ? 'expired' : 'invalid'
     return { code: 401, msg: status === 'expired' ? 'Token已过期' : 'Token失效', data: { status } }
   }
   return { code: res.code, msg: res.msg }

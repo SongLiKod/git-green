@@ -133,9 +133,12 @@
           </div>
           <pre class="m-code">{{ sshConfigSample }}</pre>
           <div class="m-sub" style="margin: 10px 6px">
-            将主机指向 github.com 并指定你的私钥文件后即可正常使用；Windows 路径为 C:\Users\你的用户名\.ssh\config。
+            将主机指向 github.com 并指定你的私钥文件后即可正常使用；Windows 路径为 C:\Users\你的用户名\.ssh\config。SSH 协议不支持公共 HTTP 镜像加速，开启公共加速时请复制仓库克隆弹窗中的 HTTPS 加速地址。
           </div>
-          <van-button block type="primary" @click="sshInfoVisible = false">知道了</van-button>
+          <div class="m-actions" style="margin-bottom: 10px">
+            <van-button size="small" plain @click="copySshConfig">复制 SSH 配置</van-button>
+            <van-button size="small" type="primary" @click="sshInfoVisible = false">知道了</van-button>
+          </div>
         </div>
       </van-popup>
     </template>
@@ -343,8 +346,10 @@
         <p>克隆地址中的 <code>git@&lt;SSH主机&gt;:owner/repo.git</code> 使用的是你为本账号配置的 SSH 主机。若主机不是 <code>github.com</code>，需要在你本地电脑的 SSH 配置文件（<code>~/.ssh/config</code>）中写一条映射，例如：</p>
         <pre class="ssh-config">{{ sshConfigSample }}</pre>
         <p>将 <code>{{ accountStore.activeAccount?.sshHost?.trim() || 'your.host' }}</code> 指向 <code>github.com</code>，并指定你自己的私钥文件（<code>~/.ssh/your_private_key</code>）。配置完成后，<code>git@SongLiKod.com:...</code> 这类地址即可正常 clone / push。Windows 路径为 <code>C:\Users\你的用户名\.ssh\config</code>。</p>
+        <p>提示：SSH 协议无法经由公共 HTTP 镜像加速；开启 GitHub 公共加速后，仓库克隆弹窗会保留 SSH 复制地址并额外提供 HTTPS 加速克隆地址。</p>
       </div>
       <template #footer>
+        <el-button @click="copySshConfig">复制 SSH 配置</el-button>
         <el-button type="primary" @click="sshInfoVisible = false">知道了</el-button>
       </template>
     </el-dialog>
@@ -408,6 +413,19 @@ function applyUrl() {
 
 function openApplyUrl() {
   window.open(applyUrl(), '_blank')
+}
+
+function copySshConfig() {
+  const text = sshConfigSample.value
+  if (!text) return
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => ElMessage.success('已复制 SSH 配置示例'),
+      () => ElMessage.warning('复制失败，请手动复制')
+    )
+  } else {
+    ElMessage.warning('复制失败，请手动复制')
+  }
 }
 
 function copyApplyUrl() {
