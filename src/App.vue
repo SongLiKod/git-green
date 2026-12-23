@@ -400,6 +400,7 @@ watch(() => [settingsStore.config.notifyEnabled, settingsStore.config.notifyInte
 
 let lastFallbackNotice = 0
 function onAcceleratorFallback() {
+  if (!acceleratorStore.enabled) return
   const now = Date.now()
   if (now - lastFallbackNotice < 4000) return
   lastFallbackNotice = now

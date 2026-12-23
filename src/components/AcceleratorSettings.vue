@@ -698,7 +698,17 @@ async function removeCustom(m: CustomMirror) {
 async function onToggleEnabled(value: string | number | boolean) {
   const next = !!value
   if (!next) {
+    // 关闭加速立即生效并持久化，避免开关已关但运行中的配置仍是开启状态
     form.enabled = false
+    skipNextStoreSync = true
+    await store.update({ enabled: false })
+    ElMessage.success('公共加速已关闭，当前直连 GitHub')
+    await logStore.write({
+      module: 'settings',
+      action: '关闭公共加速',
+      detail: '关闭公共加速（直连 GitHub）',
+      level: 'info'
+    })
     return
   }
   if (!selectedPrefix.value) {
@@ -716,10 +726,18 @@ async function onToggleEnabled(value: string | number | boolean) {
         cancelButtonText: '取消'
       }
     )
-    form.enabled = true
   } catch {
     form.enabled = false
+    return
   }
+  form.enabled = true
+  // 开启时也立即校验并应用当前表单配置，保证开关状态与实际生效线路一致
+  const ok = await persistForm()
+  if (!ok) {
+    form.enabled = false
+    return
+  }
+  await afterApplied()
 }
 
 async function onTest() {
@@ -742,7 +760,7 @@ async function onTest() {
   }
 }
 
-async function onSave() {
+async function persistForm(): Promise<boolean> {
   // 校验并规范化全部自定义镜像
   const previousPrefixes = new Map(form.customMirrors.map(m => [m.id, normalizeMirrorPrefix(m.prefix)]))
   const cleaned: CustomMirror[] = []
@@ -751,33 +769,43 @@ async function onSave() {
     const prefix = normalizeMirrorPrefix(m.prefix)
     if (!name) {
       ElMessage.error('存在未填写名称的自定义镜像，请编辑或删除')
-      return
+      return false
     }
     if (!prefix) {
       ElMessage.error(`自定义镜像「${name}」的前缀无效，需为 https:// 开头`)
-      return
+      return false
     }
     if (previousPrefixes.get(m.id) !== prefix) delete testResults[customMirrorKey(m.id)]
     cleaned.push({ id: m.id, name, prefix })
   }
   if (form.enabled && !selectedPrefix.value) {
     ElMessage.error('当前未配置有效的镜像前缀，无法开启公共加速')
-    return
+    return false
   }
   saving.value = true
   try {
     await store.update({ ...form, customMirrors: cleaned })
-    const name = store.activeMirror?.name || (form.enabled ? '未生效' : '直连')
-    ElMessage.success(store.enabled ? `公共加速已开启：${name}` : '公共加速已关闭，当前直连 GitHub')
-    await logStore.write({
-      module: 'settings',
-      action: '更新公共加速配置',
-      detail: store.enabled ? `开启公共加速，线路：${name}` : '关闭公共加速（直连）',
-      level: store.enabled ? 'warning' : 'info'
-    })
+    return true
   } finally {
     saving.value = false
   }
+}
+
+async function afterApplied() {
+  const name = store.activeMirror?.name || (form.enabled ? '未生效' : '直连')
+  ElMessage.success(store.enabled ? `公共加速已开启：${name}` : '公共加速已关闭，当前直连 GitHub')
+  await logStore.write({
+    module: 'settings',
+    action: '更新公共加速配置',
+    detail: store.enabled ? `开启公共加速，线路：${name}` : '关闭公共加速（直连）',
+    level: store.enabled ? 'warning' : 'info'
+  })
+}
+
+async function onSave() {
+  const ok = await persistForm()
+  if (!ok) return
+  await afterApplied()
 }
 
 async function onReset() {
@@ -811,9 +839,17 @@ async function onReset() {
   })
 }
 
+let skipNextStoreSync = false
+
 watch(
   () => store.config,
-  () => syncFormFromStore(),
+  () => {
+    if (skipNextStoreSync) {
+      skipNextStoreSync = false
+      return
+    }
+    syncFormFromStore()
+  },
   { deep: true }
 )
 

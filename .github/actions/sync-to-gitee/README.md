@@ -126,7 +126,7 @@ jobs:
 - 删除 GitHub 分支或标签时，会按 `delete` 事件精确删除 Gitee 对应引用。
 - Gitee 仓库不存在时自动创建，`auto_init=false`，避免初始提交冲突。
 - 首次同步后尝试把 Gitee 默认分支对齐到 GitHub 默认分支。
-- 使用 Git 的 `http.extraheader` 传递凭据，不把 Token 拼进远程 URL。
+- 使用 Git 的 `http.extraheader` 传递凭据，不把 Token 拼进远程 URL；Gitee 侧固定使用用户名 `oauth2` + 私人令牌进行 HTTPS 鉴权。
 - 检测到 Git LFS 时会给出 warning；Gitee 镜像可能缺少 LFS 对象。
 - 只同步代码、分支、标签和提交，不同步 Releases、Issues、Actions Artifacts。
 

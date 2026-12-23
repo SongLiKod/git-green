@@ -5,6 +5,9 @@
 
 set -euo pipefail
 
+# 无人值守环境禁止 Git 交互式询问账号密码，失败时直接输出明确错误
+export GIT_TERMINAL_PROMPT=0
+
 die() {
   echo "::error::$*" >&2
   exit 1
@@ -56,6 +59,18 @@ echo "Target: ${GITEE_OWNER}/${GITEE_REPO} (private=${GITEE_PRIVATE})"
 # ---------------------------------------------------------------------------
 # 1. Make sure the Gitee repository exists.
 # ---------------------------------------------------------------------------
+# 提前校验 Gitee 令牌有效性；401 直接给出明确提示，避免到 push 阶段才报
+# "could not read Username for 'https://gitee.com'"。
+token_status="$(
+  curl -sS --connect-timeout 10 --max-time 60 \
+    -o /dev/null -w '%{http_code}' \
+    -H "Authorization: Bearer ${GITEE_TOKEN}" \
+    "${api_base}/user"
+)" || die "无法访问 Gitee API，请检查网络"
+if [ "${token_status}" = "401" ]; then
+  die "GITEE_TOKEN 无效、已过期或已被重置（HTTP 401），请到 Gitee 重新生成私人令牌（至少勾选 projects 权限）并更新 GitHub Secret"
+fi
+
 status="$(
   curl -sS --connect-timeout 10 --max-time 60 \
     -o /dev/null -w '%{http_code}' \
@@ -121,10 +136,16 @@ fi
 cd "${work_dir}/repo.git"
 
 # Add Gitee credentials as a second Git config entry.
-gitee_auth="$(printf '%s:%s' "${GITEE_USERNAME}" "${GITEE_TOKEN}" | base64 -w0)"
+# Gitee 私人令牌在 HTTPS Git 鉴权时使用固定用户名 oauth2（密码为令牌），
+# 不依赖 GITEE_USERNAME 是否是账号用户名/组织名，避免用户名不匹配导致 401。
+gitee_auth="$(printf 'oauth2:%s' "${GITEE_TOKEN}" | base64 -w0)"
 export GIT_CONFIG_COUNT=2
 export GIT_CONFIG_KEY_1="http.https://gitee.com/.extraheader"
 export GIT_CONFIG_VALUE_1="AUTHORIZATION: basic ${gitee_auth}"
+
+die_push_failed() {
+  die "推送到 Gitee 失败：请检查 GITEE_TOKEN 是否有效且具备 projects 权限（令牌已过期/被重置时需更新 Secret），并确认 GITEE_OWNER/GITEE_REPO 正确、Gitee 仓库未开启阻止强推的分支保护。"
+}
 
 # ---------------------------------------------------------------------------
 # 3. Push branches and tags.
@@ -133,11 +154,17 @@ gitee_url="https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}.git"
 
 if [ "${PRUNE}" = "true" ]; then
   info "精确镜像：删除 Gitee 上多出的分支和标签"
-  git push --mirror "${gitee_url}"
+  if ! git push --mirror "${gitee_url}"; then
+    die_push_failed
+  fi
 else
   info "同步分支和标签：保留 Gitee 上独有的引用"
-  git push --all --force "${gitee_url}"
-  git push --tags --force "${gitee_url}"
+  if ! git push --all --force "${gitee_url}"; then
+    die_push_failed
+  fi
+  if ! git push --tags --force "${gitee_url}"; then
+    die_push_failed
+  fi
 
   # Branch/tag deletion does not emit a push event. Handle it explicitly so
   # deleted refs can be removed without enabling full --mirror pruning.

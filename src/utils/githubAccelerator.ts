@@ -82,7 +82,8 @@ function sanitizeConfig(raw: any): AcceleratorConfig {
     ...DEFAULT_ACCELERATOR_CONFIG,
     ...(raw && typeof raw === 'object' ? raw : {})
   }
-  merged.enabled = !!merged.enabled
+  const rawEnabled = raw && typeof raw === 'object' ? raw.enabled : undefined
+  merged.enabled = rawEnabled === true || rawEnabled === 'true' || rawEnabled === 1
   merged.fallbackDirect = merged.fallbackDirect !== false
   merged.customMirrors = sanitizeCustomMirrors(merged.customMirrors)
   merged.customPrefix = typeof merged.customPrefix === 'string' ? merged.customPrefix.trim() : ''
@@ -147,7 +148,7 @@ export function setAcceleratorConfig(patch: Partial<AcceleratorConfig>): Acceler
 }
 
 export function resetAcceleratorConfig(): AcceleratorConfig {
-  acceleratorConfig.value = { ...DEFAULT_ACCELERATOR_CONFIG }
+  acceleratorConfig.value = { ...DEFAULT_ACCELERATOR_CONFIG, customMirrors: [] }
   try {
     localStorage.removeItem(CONFIG_KEY)
   } catch {
@@ -438,6 +439,8 @@ export async function testMirror(prefix: string, timeoutMs = 9000): Promise<Mirr
 }
 
 export function notifyMirrorFallback(originalUrl: string) {
+  // 已关闭公共加速时不再弹出回退提示；也避免关闭后遗留的在途请求/重试误报
+  if (!getActiveMirror()) return
   try {
     window.dispatchEvent(
       new CustomEvent('gitgreen:accelerator-fallback', {
