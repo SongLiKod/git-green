@@ -22,7 +22,12 @@ info() {
 : "${GH_TOKEN:?input github-token is required}"
 : "${SOURCE_REPOSITORY:?SOURCE_REPOSITORY is required}"
 
+# 清理复制粘贴 Secret 时可能带入的换行/回车
+GITEE_USERNAME="$(printf '%s' "${GITEE_USERNAME}" | tr -d '\r\n')"
+GITEE_TOKEN="$(printf '%s' "${GITEE_TOKEN}" | tr -d '\r\n')"
+GITEE_OWNER="$(printf '%s' "${GITEE_OWNER:-}" | tr -d '\r\n')"
 GITEE_OWNER="${GITEE_OWNER:-${GITEE_USERNAME}}"
+GITEE_REPO="$(printf '%s' "${GITEE_REPO:-}" | tr -d '\r\n')"
 GITEE_REPO="${GITEE_REPO:-${SOURCE_REPOSITORY#*/}}"
 
 case "${GITEE_PRIVATE:-auto}" in
@@ -136,12 +141,36 @@ fi
 cd "${work_dir}/repo.git"
 
 # Add Gitee credentials as a second Git config entry.
-# Gitee 私人令牌在 HTTPS Git 鉴权时使用固定用户名 oauth2（密码为令牌），
-# 不依赖 GITEE_USERNAME 是否是账号用户名/组织名，避免用户名不匹配导致 401。
-gitee_auth="$(printf 'oauth2:%s' "${GITEE_TOKEN}" | base64 -w0)"
+# Gitee 私人令牌在 HTTPS Git 推送鉴权时可能接受固定用户名 oauth2 / 实际用户名 / gitee.com，
+# 先用 git-receive-pack 的 info/refs 做无副作用鉴权探测，选出可用的一组后再推送。
+gitee_receive_url="https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}.git/info/refs?service=git-receive-pack"
+gitee_basic_user=""
+gitee_auth=""
+gitee_auth_status=""
+for candidate_user in "oauth2" "${GITEE_USERNAME}" "gitee.com"; do
+  [ -n "${candidate_user}" ] || continue
+  candidate_auth="$(printf '%s:%s' "${candidate_user}" "${GITEE_TOKEN}" | base64 -w0)"
+  check_status="$(
+    curl -sS --connect-timeout 10 --max-time 60 \
+      -o /dev/null -w '%{http_code}' \
+      -H "Authorization: Basic ${candidate_auth}" \
+      "${gitee_receive_url}"
+  )" || die "无法访问 Gitee Git 服务，请检查网络"
+  if [ "${check_status}" = "200" ]; then
+    gitee_basic_user="${candidate_user}"
+    gitee_auth="${candidate_auth}"
+    break
+  fi
+  gitee_auth_status="${check_status}"
+done
+if [ -z "${gitee_auth}" ]; then
+  die "Gitee HTTPS 推送鉴权失败（HTTP ${gitee_auth_status:-unknown}）：GITEE_TOKEN 可能无效、已过期/被重置、缺少 projects 权限，或 GITEE_OWNER/GITEE_REPO 指向错误或无权限仓库。请重新生成 Gitee 私人令牌并更新 GitHub Secret 后重试。"
+fi
+info "Gitee HTTPS 推送鉴权校验通过（用户名类型：${gitee_basic_user}）"
+
 export GIT_CONFIG_COUNT=2
 export GIT_CONFIG_KEY_1="http.https://gitee.com/.extraheader"
-export GIT_CONFIG_VALUE_1="AUTHORIZATION: basic ${gitee_auth}"
+export GIT_CONFIG_VALUE_1="Authorization: Basic ${gitee_auth}"
 
 die_push_failed() {
   die "推送到 Gitee 失败：请检查 GITEE_TOKEN 是否有效且具备 projects 权限（令牌已过期/被重置时需更新 Secret），并确认 GITEE_OWNER/GITEE_REPO 正确、Gitee 仓库未开启阻止强推的分支保护。"
