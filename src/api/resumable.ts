@@ -1,5 +1,10 @@
 import { auth, type ApiResult } from './request'
 import { supportsRangeResume } from '@/utils/platform'
+import {
+  accelerateRequestUrl,
+  acceleratorConfig,
+  notifyMirrorFallback
+} from '@/utils/githubAccelerator'
 
 export interface ResumableOutcome {
   /** 下载完成时的完整文件 */
@@ -49,11 +54,33 @@ export async function downloadResumable(
     signal?: AbortSignal
   } = {}
 ): Promise<ApiResult<ResumableOutcome>> {
-  // Web 开发环境改走 vite 代理（代理端跟随 302），规避 release-assets 域名无 CORS 头的问题
-  const reqUrl =
-    import.meta.env.DEV && /^https:\/\/api\.github\.com/.test(url)
+  // 公共加速开启时优先走镜像；否则开发环境仍可走 vite 代理（跟随 302，规避 release-assets 无 CORS 头）
+  const acceleratedUrl = accelerateRequestUrl(url)
+  const isMirrored = acceleratedUrl !== url
+  const reqUrl = isMirrored
+    ? acceleratedUrl
+    : import.meta.env.DEV && /^https:\/\/api\.github\.com/.test(url)
       ? url.replace(/^https:\/\/api\.github\.com/, '/gh-download')
       : url
+  const fallbackEnabled = isMirrored && acceleratorConfig.value.fallbackDirect
+  const fallbackStatuses = new Set([403, 404, 405, 502, 503, 504])
+
+  const fetchWithFallback = async (headers: Record<string, string>): Promise<Response> => {
+    const doFetch = (target: string) => fetch(target, { headers, redirect: 'follow', signal: opts.signal })
+    try {
+      const res = await doFetch(reqUrl)
+      if (fallbackEnabled && fallbackStatuses.has(res.status)) {
+        res.body?.cancel().catch(() => {})
+        notifyMirrorFallback(url)
+        return await doFetch(url)
+      }
+      return res
+    } catch (e: any) {
+      if (e?.name === 'AbortError' || !fallbackEnabled) throw e
+      notifyMirrorFallback(url)
+      return await doFetch(url)
+    }
+  }
 
   const canRange = supportsRangeResume()
   let chunks: Blob[] = opts.partial && opts.partial.size > 0 ? [opts.partial] : []
@@ -72,7 +99,7 @@ export async function downloadResumable(
 
     let res: Response
     try {
-      res = await fetch(reqUrl, { headers, redirect: 'follow', signal: opts.signal })
+      res = await fetchWithFallback(headers)
     } catch (e: any) {
       if (e?.name === 'AbortError') return interrupted(chunks, [], loaded, total)
       return {

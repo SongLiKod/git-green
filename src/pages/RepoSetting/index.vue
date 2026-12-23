@@ -3,22 +3,12 @@
     <template v-if="repo">
       <el-card shadow="never" class="clone-card mb14">
         <template #header>克隆地址</template>
-        <div class="clone-row">
-          <span class="clone-label">HTTPS</span>
-          <el-input :model-value="cloneUrls.https" readonly />
-          <el-button @click="copyClone(cloneUrls.https)">复制</el-button>
+        <div class="clone-acc-list">
+          <AcceleratedLink :url="cloneUrls.https" label="HTTPS" kind="clone" show-qr qr-title="HTTPS克隆地址" />
+          <AcceleratedLink :url="cloneUrls.ssh" label="SSH" kind="ssh" show-qr qr-title="SSH克隆地址" />
+          <AcceleratedLink v-if="hasCustomHost" :url="defaultSshUrl" label="默认SSH" kind="ssh" show-qr qr-title="默认SSH克隆地址" />
         </div>
-        <div class="clone-row">
-          <span class="clone-label">SSH</span>
-          <el-input :model-value="cloneUrls.ssh" readonly />
-          <el-button @click="copyClone(cloneUrls.ssh)">复制</el-button>
-        </div>
-        <div v-if="hasCustomHost" class="clone-row">
-          <span class="clone-label">默认SSH</span>
-          <el-input :model-value="defaultSshUrl" readonly />
-          <el-button @click="copyClone(defaultSshUrl)">复制</el-button>
-        </div>
-        <div class="form-tip" style="margin-top: 8px">SSH 使用账号自定义主机（账号管理里可修改）；配置了自定义主机时才额外展示 默认SSH 地址</div>
+        <div class="form-tip" style="margin-top: 8px">SSH 使用账号自定义主机（账号管理里可修改）；SSH 协议不支持公共 HTTP 镜像加速，开启加速时可复制 HTTPS 加速地址；配置了自定义主机时才额外展示 默认SSH 地址。</div>
       </el-card>
 
       <!-- Fork 与上游 -->
@@ -207,6 +197,7 @@ import { getBranches, getBranchProtection, saveBranchProtection, deleteBranchPro
 import { syncUpstream } from '@/api/githubFork'
 import type { GitHubBranch } from '@/api/githubBranch'
 import ForkDialog from '@/components/ForkDialog.vue'
+import AcceleratedLink from '@/components/AcceleratedLink.vue'
 
 const accountStore = useAccountStore()
 const repoStore = useRepoStore()
@@ -614,6 +605,11 @@ onMounted(loadAll)
   display: flex;
   gap: 8px;
   margin-bottom: 10px;
+}
+.clone-acc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .clone-row {
   display: flex;

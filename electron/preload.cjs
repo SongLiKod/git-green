@@ -15,5 +15,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   system: {
     getInfo: () => ipcRenderer.invoke('system:getInfo')
+  },
+  accelerator: {
+    setHosts: hosts => ipcRenderer.invoke('accelerator:setHosts', hosts)
   }
 })

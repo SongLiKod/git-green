@@ -8,10 +8,18 @@
         </div>
         <div class="qr-card__body">
           <canvas ref="canvasRef" class="qr-canvas"></canvas>
-          <div v-if="text" class="qr-text" :title="text">{{ text }}</div>
+          <div v-if="hasAlt" class="qr-toggle">
+            <button type="button" class="qr-toggle__btn" :class="{ active: !showingAlt }" @click="showingAlt = false">
+              加速链接
+            </button>
+            <button type="button" class="qr-toggle__btn" :class="{ active: showingAlt }" @click="showingAlt = true">
+              {{ altLabel || '原始链接' }}
+            </button>
+          </div>
+          <div v-if="currentText" class="qr-text" :title="currentText">{{ currentText }}</div>
         </div>
         <div class="qr-card__actions">
-          <button class="qr-btn" type="button" :disabled="!text" @click="savePng">下载成PNG</button>
+          <button class="qr-btn" type="button" :disabled="!currentText" @click="savePng">下载成PNG</button>
           <button class="qr-btn qr-btn--primary" type="button" @click="close">关闭</button>
         </div>
       </div>
@@ -20,35 +28,49 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import { ElMessage } from 'element-plus'
 import { blobDownload, saveNativeBlob } from '@/utils/platform'
 
-const props = withDefaults(defineProps<{ modelValue: boolean; text: string; title?: string }>(), { title: '' })
+const props = withDefaults(
+  defineProps<{ modelValue: boolean; text: string; title?: string; altText?: string; altLabel?: string }>(),
+  { title: '', altText: '', altLabel: '原始链接' }
+)
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>()
 
 const canvasRef = ref<HTMLCanvasElement>()
+const showingAlt = ref(false)
+
+const hasAlt = computed(() => !!props.altText && props.altText !== props.text)
+const currentText = computed(() => (showingAlt.value && hasAlt.value ? props.altText : props.text))
 
 function close() {
   emit('update:modelValue', false)
 }
 
+async function renderQr() {
+  await nextTick()
+  if (!props.modelValue || !canvasRef.value) return
+  try {
+    await QRCode.toCanvas(canvasRef.value, currentText.value || ' ', {
+      width: 260,
+      margin: 2,
+      errorCorrectionLevel: 'M'
+    })
+  } catch {
+    /* 非法内容时留空 */
+  }
+}
+
 watch(
-  () => props.modelValue,
-  async v => {
-    if (!v) return
-    await nextTick()
-    if (!canvasRef.value) return
-    try {
-      await QRCode.toCanvas(canvasRef.value, props.text || ' ', {
-        width: 260,
-        margin: 2,
-        errorCorrectionLevel: 'M'
-      })
-    } catch {
-      /* 非法内容时留空 */
+  () => [props.modelValue, currentText.value],
+  ([visible]) => {
+    if (!visible) {
+      showingAlt.value = false
+      return
     }
+    void renderQr()
   }
 )
 
@@ -127,6 +149,25 @@ function savePng() {
   height: 260px;
   max-width: 100%;
   background: #fff;
+}
+.qr-toggle {
+  display: flex;
+  gap: 6px;
+}
+.qr-toggle__btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.qr-toggle__btn.active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: rgba(0, 148, 88, 0.08);
 }
 .qr-text {
   font-size: 12px;

@@ -26,7 +26,7 @@
 
         <van-action-sheet
           v-model:show="fileSheetVisible"
-          :actions="[{ name: '预览' }, { name: '编辑' }, { name: '下载' }, { name: '复制路径' }, { name: '删除', color: '#ee0a24' }]"
+          :actions="[{ name: '预览' }, { name: '编辑' }, { name: '下载' }, { name: '下载链接' }, { name: '复制路径' }, { name: '删除', color: '#ee0a24' }]"
           cancel-text="取消"
           close-on-click-action
           @select="onFileSheetSelect"
@@ -127,7 +127,7 @@
           <el-table-column label="大小" width="110">
             <template #default="{ row }">{{ row.type === 'dir' ? '-' : formatSize(row.size) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="360">
+          <el-table-column label="操作" width="400">
             <template #default="{ row }">
               <template v-if="row.type === 'file'">
                 <el-button link type="primary" @click="preview(row)">预览</el-button>
@@ -139,6 +139,7 @@
                   @click="downloadFile(row.path, row.size)"
                 >下载</el-button>
                 <el-button link type="primary" @click="copyGithubPath(row)">复制路径</el-button>
+                <el-button link type="primary" @click="openFileLink(row)">链接</el-button>
                 <el-button link type="danger" @click="removeFile(row)">删除</el-button>
               </template>
               <el-button v-else link type="primary" @click="loadDir(row.path)">进入</el-button>
@@ -212,6 +213,9 @@
       </template>
     </el-dialog>
     </template>
+    <el-dialog v-model="fileLinkVisible" :title="fileLinkTitle || '文件下载链接'" width="680px" top="10vh">
+      <AcceleratedLink v-if="fileLinkUrl" :url="fileLinkUrl" kind="resource" show-qr qr-title="文件下载链接二维码" />
+    </el-dialog>
   </div>
 </template>
 
@@ -232,6 +236,7 @@ import { useIsMobile } from '@/utils/platform'
 import { executeDownload, saveBlob } from '@/utils/downloader'
 import { formatBytes, isPdfFile, shortenPath } from '@/utils/file'
 import MdRender from '@/components/MdRender.vue'
+import AcceleratedLink from '@/components/AcceleratedLink.vue'
 
 /** PDF 查看器按需加载（pdf.js 体积较大，不进主包） */
 const PdfPreview = defineAsyncComponent(() => import('@/components/PdfPreview.vue'))
@@ -247,6 +252,9 @@ const router = useRouter()
 /* ---------- 移动端辅助 ---------- */
 const fileSheetVisible = ref(false)
 const fileSheetEntry = ref<FileEntry | null>(null)
+const fileLinkVisible = ref(false)
+const fileLinkUrl = ref('')
+const fileLinkTitle = ref('')
 const branchPickerVisible = ref(false)
 const branchColumns = computed(() => branchNames.value.map(b => ({ text: b, value: b })))
 const parentPath = computed(() => currentPath.value.split('/').slice(0, -1).join('/'))
@@ -265,6 +273,7 @@ async function onFileSheetSelect(action: { name: string }) {
   if (action.name === '预览') await preview(e)
   else if (action.name === '编辑') await editFile(e)
   else if (action.name === '下载') await downloadFile(e.path, e.size)
+  else if (action.name === '下载链接') openFileLink(e)
   else if (action.name === '复制路径') copyGithubPath(e)
   else await removeFile(e)
 }
@@ -361,6 +370,14 @@ function githubFileUrl(path: string): string {
   if (!c) return ''
   const encoded = path.split('/').map(encodeURIComponent).join('/')
   return `https://github.com/${c.owner}/${c.repo}/blob/${encodeURIComponent(branch.value)}/${encoded}`
+}
+
+function openFileLink(row: FileEntry) {
+  const c = ctx.value
+  if (!c || !row?.path) return
+  fileLinkUrl.value = contentsRawUrl(c.owner, c.repo, row.path, branch.value)
+  fileLinkTitle.value = row.name
+  fileLinkVisible.value = true
 }
 
 function copyGithubPath(row: FileEntry) {

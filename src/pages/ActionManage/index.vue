@@ -203,6 +203,7 @@
                     <div class="t">{{ art.name }}</div>
                     <div class="m-sub">{{ fmtSize(art.size_in_bytes) }} · {{ art.expired ? '已过期' : '有效' }}</div>
                   </div>
+                  <van-button size="mini" plain @click="openLink(art.archive_download_url, art.name)">链接</van-button>
                   <van-button size="mini" plain @click="showQr(art.archive_download_url, art.name)">二维码</van-button>
                   <van-button size="mini" type="primary" plain :loading="downloading === art.name" :disabled="art.expired" @click="downloadArtifact(art)">下载</van-button>
                 </div>
@@ -468,8 +469,9 @@
           <el-table-column prop="created_at" label="生成时间" width="180">
             <template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="110">
+          <el-table-column label="操作" width="170">
             <template #default="{ row }">
+              <el-button link @click="openLink(row.archive_download_url, row.name)">链接</el-button>
               <el-button link @click="showQr(row.archive_download_url, row.name)">二维码</el-button>
               <el-button link type="primary" :loading="downloading === row.name" :disabled="row.expired" @click="downloadArtifact(row)">下载</el-button>
             </template>
@@ -549,7 +551,10 @@
       </div>
     </van-popup>
 
-    <QrDialog v-model="qrVisible" :text="qrText" :title="qrTitle" />
+    <el-dialog v-model="linkVisible" :title="linkTitle || '产物下载链接'" width="680px" top="10vh">
+      <AcceleratedLink v-if="linkUrl" :url="linkUrl" kind="resource" qr-title="产物下载链接二维码" show-qr />
+    </el-dialog>
+    <QrDialog v-model="qrVisible" :text="qrText" :alt-text="qrAltText" :title="qrTitle" />
   </div>
 </template>
 
@@ -596,7 +601,9 @@ import { saveDownload } from '@/utils/db'
 import { executeDownload, saveBlob } from '@/utils/downloader'
 import { blobDownload, saveNativeBlob } from '@/utils/platform'
 import QrDialog from '@/components/QrDialog.vue'
+import AcceleratedLink from '@/components/AcceleratedLink.vue'
 import RunStepsPanel from '@/components/RunStepsPanel.vue'
+import { accelerateDisplayUrl } from '@/utils/githubAccelerator'
 import { useIsMobile } from '@/utils/platform'
 
 const accountStore = useAccountStore()
@@ -1252,12 +1259,25 @@ const downloading = ref<string>('')
 
 const qrVisible = ref(false)
 const qrText = ref('')
+const qrAltText = ref('')
 const qrTitle = ref('')
 function showQr(text: string, title: string) {
   if (!text) return
-  qrText.value = text
+  const effective = accelerateDisplayUrl(text, 'resource')
+  qrText.value = effective
+  qrAltText.value = effective !== text ? text : ''
   qrTitle.value = title
   qrVisible.value = true
+}
+
+const linkVisible = ref(false)
+const linkUrl = ref('')
+const linkTitle = ref('')
+function openLink(url: string, title: string) {
+  if (!url) return
+  linkUrl.value = url
+  linkTitle.value = title
+  linkVisible.value = true
 }
 
 async function openRunResult(row: WorkflowRun) {

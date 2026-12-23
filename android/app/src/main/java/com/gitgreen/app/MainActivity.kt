@@ -74,9 +74,11 @@ class MainActivity : AppCompatActivity() {
             val task = JSONObject(taskJson)
             val id = task.optString("id", System.currentTimeMillis().toString())
             val url = task.getString("url")
+            val requestUrl = task.optString("requestUrl", url)
+            val fallbackUrl = task.optString("fallbackUrl", "")
             val filename = task.optString("filename", "download.bin")
             val headers = task.optJSONObject("headers")
-            downloadPool.execute { streamDownload(id, url, filename, headers) }
+            downloadPool.execute { streamDownload(id, url, requestUrl, fallbackUrl, filename, headers) }
         }
 
         @JavascriptInterface
@@ -184,9 +186,17 @@ class MainActivity : AppCompatActivity() {
      * 2. 请求带 Range，服务端回 206 → 追加写；回 200 → 说明不接受续传，丢弃分片覆盖重下；
      * 3. 只有「成功」或「用户主动取消」才清理分片，其它失败保留，供下次继续下载。
      */
-    private fun streamDownload(id: String, urlStr: String, filename: String, headers: JSONObject?) {
+    private fun streamDownload(
+        id: String,
+        originalUrl: String,
+        requestUrl: String,
+        fallbackUrl: String,
+        filename: String,
+        headers: JSONObject?
+    ) {
         val safeName = sanitize(filename)
-        val partKey = stablePartKey(urlStr, filename)
+        // 分片键始终使用原始 GitHub URL，切换公共镜像/回退直连后仍可续传
+        val partKey = stablePartKey(originalUrl, filename)
         val tmp = File(cacheDir, "dl_$partKey.tmp")
         // 同一资源只允许一个下载线程持有分片文件，避免两个线程同时 append 写坏半成品
         if (!activePartKeys.add(partKey)) {
@@ -198,12 +208,26 @@ class MainActivity : AppCompatActivity() {
         var finished = false
         var cancelled = false
         try {
+            val tryTarget: (String) -> Unit = { target ->
+                try {
+                    runStreamDownload(id, target, headers, safeName, tmp, allowResume = true)
+                } catch (e: RangeNotSatisfiableException) {
+                    // 本地分片已超过远端总长（资源被替换或分片损坏），丢弃后从头下载
+                    tmp.delete()
+                    runStreamDownload(id, target, headers, safeName, tmp, allowResume = false)
+                }
+            }
             try {
-                runStreamDownload(id, urlStr, headers, safeName, tmp, allowResume = true)
-            } catch (e: RangeNotSatisfiableException) {
-                // 本地分片已超过远端总长（资源被替换或分片损坏），丢弃后从头下载
-                tmp.delete()
-                runStreamDownload(id, urlStr, headers, safeName, tmp, allowResume = false)
+                tryTarget(requestUrl)
+            } catch (e: Exception) {
+                val canFallback =
+                    requestUrl != fallbackUrl &&
+                        fallbackUrl.isNotEmpty() &&
+                        !cancelledIds.contains(id)
+                if (!canFallback) throw e
+                // 公共镜像失败时自动回退直连 GitHub 再试一次（分片/tmp 由 runStreamDownload 自行处理）
+                postAcceleratorFallback()
+                tryTarget(fallbackUrl)
             }
             finished = true
         } catch (e: Exception) {
@@ -518,6 +542,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun postNativeError(message: String) {
         evaluateJs("window.__gitgreenNativeError && window.__gitgreenNativeError('${escapeJs(message)}')")
+    }
+
+    private fun postAcceleratorFallback() {
+        evaluateJs("window.dispatchEvent && window.dispatchEvent(new CustomEvent('gitgreen:accelerator-fallback',{detail:{url:''}}))")
     }
 
     private fun escapeJs(text: String): String =

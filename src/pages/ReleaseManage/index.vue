@@ -69,6 +69,7 @@
             <div class="m-section-title" style="margin-left: 0">附件（{{ detail.assets.length }}）</div>
             <van-cell v-for="a in detail.assets" :key="a.id" :title="a.name" :label="formatSize(a.size)">
               <template #value>
+                <van-button size="mini" plain @click="openLink(a.browser_download_url, a.name)">链接</van-button>
                 <van-button size="mini" plain @click="showQr(a.browser_download_url, a.name)">二维码</van-button>
                 <van-button size="mini" type="primary" plain @click="downloadAsset(a)">下载</van-button>
               </template>
@@ -76,6 +77,10 @@
             <div class="m-actions">
               <van-button size="small" plain type="primary" @click="downloadSource(detail.zipball_url, detail.tag_name + '-source.zip')">源码ZIP</van-button>
               <van-button size="small" plain type="primary" @click="downloadSource(detail.tarball_url, detail.tag_name + '-source.tar.gz')">源码TAR.GZ</van-button>
+            </div>
+            <div class="m-link-list">
+              <AcceleratedLink :url="detail.zipball_url" label="源码ZIP" kind="resource" compact />
+              <AcceleratedLink :url="detail.tarball_url" label="源码TAR.GZ" kind="resource" compact />
             </div>
             <div v-for="t in tasks.slice(0, 3)" :key="'d' + t.id" style="margin-bottom: 8px">
               <div class="m-sub">{{ t.filename }}</div>
@@ -250,8 +255,9 @@
             <template #default="{ row }">{{ formatSize(row.size) }}</template>
           </el-table-column>
           <el-table-column prop="download_count" label="下载次数" width="90" />
-          <el-table-column label="操作" width="160">
+          <el-table-column label="操作" width="230">
             <template #default="{ row }">
+              <el-button link @click="openLink(row.browser_download_url, row.name)">链接</el-button>
               <el-button link @click="showQr(row.browser_download_url, row.name)">二维码</el-button>
               <el-button link type="primary" @click="downloadAsset(row)">下载</el-button>
             </template>
@@ -261,12 +267,17 @@
           <span class="sub-title">源码包：</span>
           <el-button size="small" @click="downloadSource(detail.zipball_url, `${detail.tag_name}-source-code.zip`)">下载 Source code (zip)</el-button>
           <el-button size="small" @click="downloadSource(detail.tarball_url, `${detail.tag_name}-source-code.tar.gz`)">下载 Source code (tar.gz)</el-button>
+          <el-button size="small" link type="primary" @click="openLink(detail.zipball_url, `${detail.tag_name} 源码 ZIP`)">ZIP链接</el-button>
+          <el-button size="small" link type="primary" @click="openLink(detail.tarball_url, `${detail.tag_name} 源码 TAR.GZ`)">TAR链接</el-button>
         </div>
       </template>
     </el-dialog>
     </template>
 
-    <QrDialog v-model="qrVisible" :text="qrText" :title="qrTitle" />
+    <el-dialog v-model="linkVisible" :title="linkTitle || '下载链接'" width="680px" top="10vh">
+      <AcceleratedLink v-if="linkUrl" :url="linkUrl" kind="resource" qr-title="下载链接二维码" show-qr />
+    </el-dialog>
+    <QrDialog v-model="qrVisible" :text="qrText" :alt-text="qrAltText" :title="qrTitle" />
   </div>
 </template>
 
@@ -282,6 +293,8 @@ import { useLogStore } from '@/stores/useLogStore'
 import * as releaseApi from '@/api/githubRelease'
 import type { Release, ReleaseAsset } from '@/api/githubRelease'
 import QrDialog from '@/components/QrDialog.vue'
+import AcceleratedLink from '@/components/AcceleratedLink.vue'
+import { accelerateDisplayUrl } from '@/utils/githubAccelerator'
 import {
   cancelNativeDownload,
   useIsMobile,
@@ -362,12 +375,25 @@ const form = reactive({
 
 const qrVisible = ref(false)
 const qrText = ref('')
+const qrAltText = ref('')
 const qrTitle = ref('')
 function showQr(text: string, title: string) {
   if (!text) return
-  qrText.value = text
+  const effective = accelerateDisplayUrl(text, 'resource')
+  qrText.value = effective
+  qrAltText.value = effective !== text ? text : ''
   qrTitle.value = title
   qrVisible.value = true
+}
+
+const linkVisible = ref(false)
+const linkUrl = ref('')
+const linkTitle = ref('')
+function openLink(url: string, title: string) {
+  if (!url) return
+  linkUrl.value = url
+  linkTitle.value = title
+  linkVisible.value = true
 }
 
 const detailVisible = ref(false)
@@ -763,6 +789,12 @@ onBeforeUnmount(() => setNativeMessageHandler(null))
 .rel-name {
   color: var(--text-secondary);
   font-size: 12px;
+}
+.m-link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
 }
 .sub-title {
   font-weight: 600;

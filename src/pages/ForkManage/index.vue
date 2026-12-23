@@ -46,22 +46,11 @@
       <van-popup v-model:show="cloneVisible" position="bottom" round>
         <div class="m-popup">
           <div class="m-popup-title">克隆 {{ cloneRepo?.name || '' }}</div>
-          <van-cell-group inset>
-            <van-cell title="HTTPS" :label="cloneRepo ? cloneUrls(cloneRepo).https : ''" :is-link="false">
-              <template #value>
-                <van-button size="mini" plain @click="cloneRepo && showCloneQr(cloneUrls(cloneRepo).https, 'HTTPS')">二维码</van-button>
-              </template>
-            </van-cell>
-            <van-cell title="SSH" :label="cloneRepo ? cloneUrls(cloneRepo).ssh : ''" :is-link="false">
-              <template #value>
-                <van-button size="mini" plain @click="cloneRepo && showCloneQr(cloneUrls(cloneRepo).ssh, 'SSH')">二维码</van-button>
-              </template>
-            </van-cell>
-          </van-cell-group>
-          <div class="m-actions">
-            <van-button block plain @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).https : '')">复制 HTTPS</van-button>
-            <van-button block plain @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).ssh : '')">复制 SSH</van-button>
+          <div v-if="cloneRepo" class="clone-list">
+            <AcceleratedLink :url="cloneUrls(cloneRepo).https" label="HTTPS" kind="clone" compact show-qr :qr-title="`${cloneRepo.name} · HTTPS克隆地址`" />
+            <AcceleratedLink :url="cloneUrls(cloneRepo).ssh" label="SSH" kind="ssh" compact show-qr :qr-title="`${cloneRepo.name} · SSH克隆地址`" />
           </div>
+          <div class="m-sub" style="margin: 10px 0 0">SSH 地址不受公共 HTTP 镜像加速；开启加速时请复制 HTTPS 加速地址。</div>
         </div>
       </van-popup>
     </template>
@@ -124,19 +113,12 @@
         </div>
       </el-card>
 
-      <el-dialog v-model="cloneVisible" :title="`克隆 ${cloneRepo?.full_name || ''}`" width="520px">
-        <div class="clone-row">
-          <span class="clone-label">HTTPS</span>
-          <el-input :model-value="cloneRepo ? cloneUrls(cloneRepo).https : ''" readonly />
-          <el-button @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).https : '')">复制</el-button>
-          <el-button v-if="cloneRepo" @click="showCloneQr(cloneUrls(cloneRepo).https, 'HTTPS')">二维码</el-button>
+      <el-dialog v-model="cloneVisible" :title="`克隆 ${cloneRepo?.full_name || ''}`" width="680px">
+        <div v-if="cloneRepo" class="clone-acc-list">
+          <AcceleratedLink :url="cloneUrls(cloneRepo).https" label="HTTPS" kind="clone" show-qr :qr-title="`${cloneRepo.name} · HTTPS克隆地址`" />
+          <AcceleratedLink :url="cloneUrls(cloneRepo).ssh" label="SSH" kind="ssh" show-qr :qr-title="`${cloneRepo.name} · SSH克隆地址`" />
         </div>
-        <div class="clone-row">
-          <span class="clone-label">SSH</span>
-          <el-input :model-value="cloneRepo ? cloneUrls(cloneRepo).ssh : ''" readonly />
-          <el-button @click="copyClone(cloneRepo ? cloneUrls(cloneRepo).ssh : '')">复制</el-button>
-          <el-button v-if="cloneRepo" @click="showCloneQr(cloneUrls(cloneRepo).ssh, 'SSH')">二维码</el-button>
-        </div>
+        <div class="form-tip">SSH 协议不支持公共 HTTP 镜像加速，开启加速时可复制 HTTPS 加速地址。</div>
       </el-dialog>
     </template>
 
@@ -159,6 +141,7 @@ import type { GitHubRepo } from '@/api/githubRepo'
 import { useIsMobile } from '@/utils/platform'
 import ForkDialog from '@/components/ForkDialog.vue'
 import QrDialog from '@/components/QrDialog.vue'
+import AcceleratedLink from '@/components/AcceleratedLink.vue'
 
 const accountStore = useAccountStore()
 const repoStore = useRepoStore()
@@ -369,6 +352,16 @@ onMounted(reload)
 .load-more {
   margin-top: 12px;
   text-align: center;
+}
+.clone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.clone-acc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .clone-row {
   display: flex;
